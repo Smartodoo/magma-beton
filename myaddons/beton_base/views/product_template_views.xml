@@ -196,4 +196,31 @@
         </field>
     </record>
 
+    <!-- Prix de vente : visible seulement si « Peut être vendu » est coché -->
+    <record id="view_product_template_form_prix_vente" model="ir.ui.view">
+        <field name="name">product.template.form.prix.vente</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//label[@for='list_price']" position="attributes">
+                <attribute name="invisible">not sale_ok</attribute>
+            </xpath>
+            <xpath expr="//div[@name='pricing']" position="attributes">
+                <attribute name="invisible">not sale_ok</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- La fiche variante remplace le libellé : même règle -->
+    <record id="view_product_product_form_prix_vente" model="ir.ui.view">
+        <field name="name">product.product.form.prix.vente</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//label[@for='lst_price']" position="attributes">
+                <attribute name="invisible">not sale_ok</attribute>
+            </xpath>
+        </field>
+    </record>
+
 </odoo>

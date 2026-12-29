@@ -1,4 +1,5 @@
 from odoo import models, fields, api
+from odoo.exceptions import UserError
 
 
 class ResPartner(models.Model):
@@ -22,6 +23,18 @@ class ResPartner(models.Model):
     beton_purchase_order_ids = fields.One2many(
         'purchase.order', 'partner_id',
         string='Bons achat béton',
+    )
+
+    # ===== Crédit initial (reprise de l'ancien solde) =====
+    beton_credit_initial = fields.Monetary(
+        string='Crédit initial',
+        currency_field='currency_id',
+        copy=False, tracking=True,
+        help="Ancien solde dû avant la mise en service. "
+             "Verrouillé dès qu'il est enregistré.",
+    )
+    beton_credit_initial_locked = fields.Boolean(
+        compute='_compute_beton_credit_initial_locked',
     )
 
     # ===== Totaux Encaissements (clients) =====
@@ -90,6 +103,24 @@ class ResPartner(models.Model):
         help="Montant du dépassement (crédit - plafond).",
     )
 
+    @api.depends('beton_credit_initial')
+    def _compute_beton_credit_initial_locked(self):
+        # _origin : valeur enregistrée, pour ne pas verrouiller pendant la saisie
+        for partner in self:
+            partner.beton_credit_initial_locked = bool(partner._origin.beton_credit_initial)
+
+    def write(self, vals):
+        # env.su : permet une correction technique par l'administrateur système
+        if 'beton_credit_initial' in vals and not self.env.su:
+            new_value = vals['beton_credit_initial'] or 0.0
+            for partner in self:
+                current = partner.beton_credit_initial
+                if current and partner.currency_id.compare_amounts(current, new_value):
+                    raise UserError(
+                        "Le crédit initial de %s est déjà enregistré et ne peut "
+                        "plus être modifié." % partner.display_name)
+        return super().write(vals)
+
     @api.depends(
         'beton_credit_client', 'beton_credit_fournisseur',
         'plafond_credit', 'type_partenaire_beton',
@@ -140,6 +171,7 @@ class ResPartner(models.Model):
         return total
 
     @api.depends(
+        'beton_credit_initial', 'type_partenaire_beton',
         # Sale orders (source de la dette client)
         'sale_order_ids.state',
         'sale_order_ids.amount_total',
@@ -161,16 +193,23 @@ class ResPartner(models.Model):
         Côté CLIENT :
           - ca_total       = somme des SO confirmés
           - verse_client   = somme des amount_paid des encaissements approuvés
-          - credit_client  = max(ca_total - verse_client, 0)
+          - credit_client  = max(credit_initial + ca_total - verse_client, 0)
 
         Côté FOURNISSEUR :
           - achat_total       = somme des PO confirmés
           - verse_fournisseur = somme des amount_paid des décaissements approuvés
-          - credit_fournisseur= max(achat_total - verse_fournisseur, 0)
+          - credit_fournisseur= max(credit_initial + achat_total
+                                    - verse_fournisseur - retours, 0)
+
+        Le crédit initial s'applique au côté correspondant au type du partenaire.
         """
         SaleOrder = self.env['sale.order']
         PurchaseOrder = self.env['purchase.order']
         for partner in self:
+            initial = partner.beton_credit_initial or 0.0
+            initial_client = initial if partner.type_partenaire_beton == 'client' else 0.0
+            initial_fourn = initial if partner.type_partenaire_beton == 'fournisseur' else 0.0
+
             # ===== CLIENT =====
             # Total = somme des bons de commande client confirmés (sale, done)
             sale_orders = SaleOrder.search([
@@ -185,7 +224,7 @@ class ResPartner(models.Model):
 
             partner.beton_ca_total = ca_total
             partner.beton_verse_client = verse_client
-            partner.beton_credit_client = max(ca_total - verse_client, 0.0)
+            partner.beton_credit_client = max(initial_client + ca_total - verse_client, 0.0)
             partner.beton_entry_count = len(entries)
 
             # ===== FOURNISSEUR =====
@@ -205,7 +244,8 @@ class ResPartner(models.Model):
             partner.beton_achat_total = achat_total
             partner.beton_verse_fournisseur = verse_fourn
             partner.beton_retour_fournisseur = retours_fourn
-            partner.beton_credit_fournisseur = max(achat_total - verse_fourn - retours_fourn, 0.0)
+            partner.beton_credit_fournisseur = max(
+                initial_fourn + achat_total - verse_fourn - retours_fourn, 0.0)
             partner.beton_expense_count = len(expenses)
 
             # ===== Versements =====

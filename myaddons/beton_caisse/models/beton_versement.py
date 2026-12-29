@@ -119,62 +119,33 @@ class BetonVersement(models.Model):
                 raise UserError("Impossible de supprimer un versement confirmé.")
         return super().unlink()
 
-    @api.depends('partner_id', 'partner_type')
+    @api.depends(
+        'partner_id', 'partner_type', 'partner_id.beton_credit_initial',
+        'partner_id.beton_ca_total', 'partner_id.beton_verse_client',
+        'partner_id.beton_credit_client',
+        'partner_id.beton_achat_total', 'partner_id.beton_verse_fournisseur',
+        'partner_id.beton_retour_fournisseur', 'partner_id.beton_credit_fournisseur',
+    )
     def _compute_partenaire_totals(self):
-        """Totaux du partenaire, calculés par document (BC / facture / BA / NDF).
+        """Reprend la situation affichée sur la fiche du partenaire.
 
-        Plusieurs encaissements peuvent porter sur la même commande : chacun
-        stocke le total de la commande dans 'amount' et un cumul dans
-        'amount_verse'. On compte donc le total une seule fois par document,
-        et le versé = somme des 'amount_paid' (paiements réels).
+        Le total inclut le crédit initial (et déduit les retours fournisseur).
         """
         for rec in self:
-            total = verse = 0.0
-            if rec.partner_type == 'client' and rec.partner_id:
-                entries = self.env['beton.caisse.entry'].search([
-                    ('client_id', '=', rec.partner_id.id),
-                    ('state', '=', 'approuve'),
-                ])
-                groups = {}
-                for e in entries:
-                    if e.sale_order_id:
-                        key = ('so', e.sale_order_id.id)
-                        paid = e.amount_paid
-                    elif e.invoice_id:
-                        key = ('inv', e.invoice_id.id)
-                        paid = e.amount_paid
-                    else:
-                        # Encaissement libre : chacun est son propre document
-                        key = ('entry', e.id)
-                        paid = e.amount_paid or e.amount
-                    g = groups.setdefault(key, [0.0, 0.0])
-                    g[0] = max(g[0], e.amount)
-                    g[1] += paid
-                total = sum(g[0] for g in groups.values())
-                verse = sum(g[1] for g in groups.values())
-            elif rec.partner_type == 'fournisseur' and rec.partner_id:
-                expenses = self.env['beton.caisse.expense'].search([
-                    ('fournisseur', '=', rec.partner_id.id),
-                    ('state', '=', 'approuve'),
-                ])
-                groups = {}
-                for x in expenses:
-                    if x.purchase_id:
-                        key = ('po', x.purchase_id.id)
-                    elif x.expense_sheet_id:
-                        key = ('ndf', x.expense_sheet_id.id)
-                    elif x.invoice_id:
-                        key = ('inv', x.invoice_id.id)
-                    else:
-                        key = ('expense', x.id)
-                    g = groups.setdefault(key, [0.0, 0.0])
-                    g[0] = max(g[0], x.amount)
-                    g[1] += x.amount_paid
-                total = sum(g[0] for g in groups.values())
-                verse = sum(g[1] for g in groups.values())
+            partner = rec.partner_id
+            total = verse = credit = 0.0
+            if rec.partner_type == 'client':
+                total = partner.beton_credit_initial + partner.beton_ca_total
+                verse = partner.beton_verse_client
+                credit = partner.beton_credit_client
+            elif rec.partner_type == 'fournisseur':
+                total = (partner.beton_credit_initial + partner.beton_achat_total
+                         - partner.beton_retour_fournisseur)
+                verse = partner.beton_verse_fournisseur
+                credit = partner.beton_credit_fournisseur
             rec.montant_total_partenaire = total
             rec.montant_deja_verse = verse
-            rec.montant_credit = total - verse
+            rec.montant_credit = credit
 
     def action_confirm(self):
         for rec in self:

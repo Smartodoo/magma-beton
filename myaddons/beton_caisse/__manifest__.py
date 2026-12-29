@@ -1,6 +1,6 @@
 {
     'name': 'Caisse Béton',
-    'version': '17.0.1.0.1',
+    'version': '17.0.1.0.2',
     'category': 'Accounting',
     'summary': 'Gestion de caisse pour centrale à béton (principale & secondaire)',
     'description': """

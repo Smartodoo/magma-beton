@@ -134,7 +134,7 @@
               sequence="10"/>
 
     <menuitem id="beton_menu_fabrication"
-              name="Ordres de Fabrication"
+              name="Programmes"
               parent="beton_menu_production"
               action="action_beton_mrp_production"
               sequence="20"/>
@@ -149,12 +149,14 @@
               name="Motifs d'Annulation"
               parent="beton_menu_production"
               action="action_beton_motif_annulation"
+              active="False"
               sequence="40"/>
 
     <menuitem id="beton_menu_objectif_production"
               name="Objectif de Production"
               parent="beton_menu_production"
               action="action_beton_objectif_wizard"
+              active="False"
               sequence="50"/>
 
     <!-- Historique d'annulation dans le menu standard Fabrication > Opérations (en dernier) -->

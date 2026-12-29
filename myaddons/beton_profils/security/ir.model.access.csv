@@ -15,3 +15,7 @@ access_picking_type_centraliste,stock.picking.type.centraliste,stock.model_stock
 access_unbuild_centraliste,mrp.unbuild.centraliste,mrp.model_mrp_unbuild,group_centraliste,1,0,0,0
 access_scrap_centraliste,stock.scrap.centraliste,stock.model_stock_scrap,group_centraliste,1,0,0,0
 access_picking_centraliste,stock.picking.centraliste,stock.model_stock_picking,group_centraliste,1,0,0,0
+access_consumption_warning_centraliste,mrp.consumption.warning.centraliste,mrp.model_mrp_consumption_warning,group_centraliste,1,1,1,0
+access_consumption_warning_line_centraliste,mrp.consumption.warning.line.centraliste,mrp.model_mrp_consumption_warning_line,group_centraliste,1,1,1,0
+access_production_backorder_centraliste,mrp.production.backorder.centraliste,mrp.model_mrp_production_backorder,group_centraliste,1,1,1,0
+access_production_backorder_line_centraliste,mrp.production.backorder.line.centraliste,mrp.model_mrp_production_backorder_line,group_centraliste,1,1,1,0

@@ -197,11 +197,9 @@ class TestProfils(TransactionCase):
         mo.action_confirm()
         mo.transport_ligne_ids = [(0, 0, {'quantite': 4})]
         mo.action_creer_confirmer_vente()
-        mo.qty_producing = 4
-        mo._onchange_producing()
-        mo.move_raw_ids.picked = True
-        mo.button_mark_done()
-        self.assertEqual(mo.state, 'done')
+        with self.assertRaises(UserError):
+            mo.button_mark_done()
+        self.assertEqual(mo.state, 'confirmed')
 
     def test_commerciale_annule_programme(self):
         mo = self._mo(self.model('commerciale', 'mrp.production'))
@@ -285,6 +283,56 @@ class TestProfils(TransactionCase):
             with self.assertRaises(AccessError):
                 call()
 
+    def test_centraliste_produit_puis_commerciale_continue(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        mo.transport_ligne_ids = [(0, 0, {'quantite': 4})]
+        mo.action_confirm()
+        self.as_('centraliste', mo).button_mark_done()
+        self.assertEqual(mo.state, 'done')
+        self.assertEqual(mo.qty_produced, 4)
+        self.assertEqual(self.beton.qty_available, 1004)
+        self.assertEqual(self.matiere.qty_available, 992)
+        self.assertEqual(mo.write_uid, self.users['centraliste'])
+        mo.action_creer_confirmer_vente()
+        order = self.env['sale.order'].search([('production_beton_id', '=', mo.id)])
+        self.assertEqual(order.state, 'sale')
+        self._done(self.as_('commerciale', order.picking_ids))
+        self.assertEqual(self.beton.qty_available, 1000)
+
+    def test_centraliste_ne_produit_pas_un_programme_non_confirme(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        with self.assertRaises(UserError):
+            self.as_('centraliste', mo).button_mark_done()
+        self.assertEqual(mo.state, 'draft')
+        mo.action_confirm()
+        mo.action_cancel()
+        with self.assertRaises(UserError):
+            self.as_('centraliste', mo).button_mark_done()
+        self.assertEqual(mo.state, 'cancel')
+
+    def test_centraliste_confirme_ecart_de_consommation(self):
+        for method, consomme in (('action_confirm', 11), ('action_set_qty', 8)):
+            with self.subTest(method=method):
+                self.bom.consumption = 'warning'
+                mo = self._mo(self.model('commerciale', 'mrp.production'))
+                mo.action_confirm()
+                mo.qty_producing = 4
+                mo.move_raw_ids.quantity = 11
+                mo.move_raw_ids.picked = True
+                action = self.as_('centraliste', mo).button_mark_done()
+                self.assertEqual(action['res_model'], 'mrp.consumption.warning')
+                wizard = Form(self.model('centraliste', action['res_model']).with_context(
+                    action['context'])).save()
+                getattr(wizard, method)()
+                self.assertEqual(mo.state, 'done')
+                self.assertEqual(mo.move_raw_ids.quantity, consomme)
+
+    def test_acheteur_ne_produit_pas(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        mo.action_confirm()
+        with self.assertRaises(UserError):
+            self.as_('acheteur', mo).button_mark_done()
+
     # ---------------------------------------------------------------- Écrans
 
     def _menus(self, name):
@@ -333,8 +381,12 @@ class TestProfils(TransactionCase):
         self.assertNotIn('button_confirm', self._buttons('commerciale', 'purchase.order'))
         self.assertIn('button_confirm', self._buttons('acheteur', 'purchase.order'))
         self.assertNotIn('action_create_invoice', self._buttons('acheteur', 'purchase.order'))
-        self.assertIn('button_mark_done', self._buttons('commerciale', 'mrp.production'))
-        self.assertNotIn('button_mark_done', self._buttons('centraliste', 'mrp.production'))
+        commerciale = self._buttons('commerciale', 'mrp.production')
+        self.assertFalse({'button_mark_done', 'action_serial_mass_produce_wizard'} & commerciale)
+        self.assertLessEqual({'action_confirm', 'action_creer_confirmer_vente'}, commerciale)
+        self.assertIn('button_mark_done', self._buttons('centraliste', 'mrp.production'))
+        self.assertNotIn('action_creer_vente', self._buttons('centraliste', 'mrp.production'))
+        self.assertNotIn('action_ouvrir_annulation', self._buttons('centraliste', 'mrp.production'))
         self.assertNotIn('action_confirm', self._buttons('centraliste', 'mrp.production'))
 
     def _spec(self, model, node):
@@ -411,6 +463,12 @@ class TestProfils(TransactionCase):
         for name, menus in opened.items():
             print('MENUS', name, len(menus), menus)
         self.assertEqual(set(opened), set(self.users))
+
+    def test_administrateur_produit(self):
+        mo = self._mo(self.env['mrp.production'].with_user(self.env.ref('base.user_admin')))
+        mo.action_confirm()
+        mo.button_mark_done()
+        self.assertEqual(mo.state, 'done')
 
     def test_administrateur_non_limite(self):
         admin = self.env.ref('base.user_admin')

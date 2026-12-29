@@ -5,8 +5,15 @@ BOUTONS = {
     ('commerciale', 'purchase.order'): {
         'button_confirm', 'button_approve', 'button_done', 'button_unlock',
         'action_create_invoice'},
+    ('commerciale', 'mrp.production'): {
+        'button_mark_done', 'action_serial_mass_produce_wizard'},
     ('acheteur', 'purchase.order'): {'action_create_invoice'},
     ('acheteur', 'stock.picking'): {'button_validate'},
+}
+
+# Boutons conservés malgré la lecture seule : (profil, modèle) -> noms
+BOUTONS_LECTURE = {
+    ('centraliste', 'mrp.production'): {'button_mark_done'},
 }
 
 
@@ -28,8 +35,10 @@ class Base(models.AbstractModel):
             BOUTONS.get((p, self._name), set()) for p in profils))
         buttons = [b for b in arch.iter('button') if b.get('name') in hidden]
         if not self.check_access_rights('write', raise_exception=False):
-            # Consultation seule : aucun bouton d'action dans l'en-tête
-            buttons += [b for b in arch.iterfind('.//header//button') if b not in buttons]
+            # Consultation seule : pas de bouton d'action dans l'en-tête, sauf exception
+            kept = set().union(*(BOUTONS_LECTURE.get((p, self._name), set()) for p in profils))
+            buttons += [b for b in arch.iterfind('.//header//button')
+                        if b not in buttons and b.get('name') not in kept]
         for button in buttons:
             button.getparent().remove(button)
         return arch, view

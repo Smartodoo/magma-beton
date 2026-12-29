@@ -8,7 +8,7 @@
     <record id="group_commerciale" model="res.groups">
         <field name="name">Commerciale</field>
         <field name="category_id" ref="module_category_beton_profils"/>
-        <field name="comment">Ventes, demandes d'achat (sans validation), contacts, programmes et inventaire complet. Caisse en lecture.</field>
+        <field name="comment">Ventes, demandes d'achat (sans validation), contacts, programmes (sans lancer la production) et inventaire complet. Caisse en lecture.</field>
         <field name="implied_ids" eval="[
             (4, ref('sales_team.group_sale_manager')),
             (4, ref('purchase.group_purchase_user')),
@@ -28,7 +28,7 @@
     <record id="group_centraliste" model="res.groups">
         <field name="name">Centraliste</field>
         <field name="category_id" ref="module_category_beton_profils"/>
-        <field name="comment">Programmes et clients, en lecture seule.</field>
+        <field name="comment">Programmes et clients en lecture. Peut lancer la production (« Tout produire »).</field>
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
     </record>
 </odoo>

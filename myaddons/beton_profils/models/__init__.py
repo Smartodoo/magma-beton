@@ -5,3 +5,4 @@ from . import base
 from . import purchase_order
 from . import stock
 from . import mrp_production
+from . import register_payment

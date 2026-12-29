@@ -19,3 +19,11 @@ access_consumption_warning_centraliste,mrp.consumption.warning.centraliste,mrp.m
 access_consumption_warning_line_centraliste,mrp.consumption.warning.line.centraliste,mrp.model_mrp_consumption_warning_line,group_centraliste,1,1,1,0
 access_production_backorder_centraliste,mrp.production.backorder.centraliste,mrp.model_mrp_production_backorder,group_centraliste,1,1,1,0
 access_production_backorder_line_centraliste,mrp.production.backorder.line.centraliste,mrp.model_mrp_production_backorder_line,group_centraliste,1,1,1,0
+access_register_payment_commerciale,beton.register.payment.wizard.commerciale,beton_caisse.model_beton_register_payment_wizard,group_commerciale,1,1,1,0
+access_caisse_entry_commerciale,beton.caisse.entry.commerciale,beton_caisse.model_beton_caisse_entry,group_commerciale,1,0,0,0
+access_caisse_expense_commerciale,beton.caisse.expense.commerciale,beton_caisse.model_beton_caisse_expense,group_commerciale,1,0,0,0
+access_cashbox_commerciale,beton.cashbox.commerciale,beton_caisse.model_beton_cashbox,group_commerciale,1,0,0,0
+access_caisse_transfer_commerciale,beton.caisse.transfer.commerciale,beton_caisse.model_beton_caisse_transfer,group_commerciale,1,0,0,0
+access_cashbox_recharge_commerciale,beton.cashbox.recharge.commerciale,beton_caisse.model_beton_cashbox_recharge,group_commerciale,1,0,0,0
+access_caisse_globale_commerciale,beton.caisse.globale.commerciale,beton_caisse.model_beton_caisse_globale,group_commerciale,1,0,0,0
+access_versement_commerciale,beton.versement.commerciale,beton_caisse.model_beton_versement,group_commerciale,1,0,0,0

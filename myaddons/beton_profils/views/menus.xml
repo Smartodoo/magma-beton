@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
-    <!-- Caisse : menu ouvert au groupe « Lecture seule » (écriture bloquée par le serveur) -->
+    <!-- Caisse : menu ouvert à la consultation (écriture bloquée par le serveur) -->
     <record id="beton_caisse.menu_beton_caisse_root" model="ir.ui.menu">
-        <field name="groups_id" eval="[(4, ref('beton_caisse.group_beton_caisse_lecture_seule'))]"/>
+        <field name="groups_id" eval="[(4, ref('beton_caisse.group_beton_caisse_lecture_seule')), (4, ref('group_commerciale'))]"/>
     </record>
 
     <!-- Fiche contact : versements visibles seulement avec un accès caisse -->
@@ -12,10 +12,10 @@
         <field name="inherit_id" ref="beton_caisse.view_partner_form_inherit_beton_caisse"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='beton_versement_ids']" position="attributes">
-                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule</attribute>
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule,beton_profils.group_commerciale</attribute>
             </xpath>
             <xpath expr="//field[@name='beton_versement_ids']/preceding-sibling::separator[1]" position="attributes">
-                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule</attribute>
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule,beton_profils.group_commerciale</attribute>
             </xpath>
         </field>
     </record>
@@ -28,6 +28,31 @@
         <field name="arch" type="xml">
             <xpath expr="//button[@name='action_voir_vente']" position="attributes">
                 <attribute name="groups">sales_team.group_sale_salesman,mrp.group_mrp_user</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Bouton « Enregistrer un paiement » : aussi pour la commerciale -->
+    <record id="view_sale_order_form_paiement" model="ir.ui.view">
+        <field name="name">sale.order.form.beton.profils</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_register_beton_payment']" position="attributes">
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_profils.group_commerciale</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_purchase_order_form_paiement" model="ir.ui.view">
+        <field name="name">purchase.order.form.beton.profils</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_register_beton_payment']" position="attributes">
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_profils.group_commerciale</attribute>
             </xpath>
         </field>
     </record>

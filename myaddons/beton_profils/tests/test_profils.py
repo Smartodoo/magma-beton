@@ -227,6 +227,71 @@ class TestProfils(TransactionCase):
             with self.assertRaises(UserError):
                 call()
 
+    def _payer(self, order, montant=None, **vals):
+        """Ouvre l'assistant depuis le bon, comme à l'écran, puis enregistre."""
+        action = order.action_register_beton_payment()
+        form = Form(order.env[action['res_model']].with_context(**action['context']))
+        form.cashbox_id = self.cashbox
+        if montant is not None:
+            form.montant = montant
+        wizard = form.save()
+        if vals:
+            wizard.write(vals)
+        return wizard.action_register_payment()
+
+    def test_commerciale_encaisse_une_vente(self):
+        order = self._so(self.model('commerciale', 'sale.order'))
+        order.action_confirm()
+        self._payer(order, 20)
+        self.assertEqual(order.beton_payment_state, 'partial')
+        self._payer(order)
+        self.assertEqual(order.beton_payment_state, 'paid')
+        self.assertEqual(self.cashbox.total_amount, 5060)
+        self.assertEqual(order.beton_entry_ids.user_id, self.users['commerciale'])
+        self.assertEqual(self.client.beton_credit_client, 0)
+
+    def test_commerciale_paie_un_achat(self):
+        order = self._po(self.env['purchase.order'])
+        order.button_confirm()
+        order = self.as_('commerciale', order)
+        self._payer(order)
+        self.assertEqual(order.beton_payment_state, 'paid')
+        self.assertEqual(self.cashbox.total_amount, 4950)
+        self.assertEqual(order.beton_expense_ids.user_id, self.users['commerciale'])
+
+    def test_commerciale_paiements_refuses(self):
+        brouillon = self._so(self.model('commerciale', 'sale.order'))
+        with self.assertRaises(UserError):
+            self._payer(brouillon)
+        demande = self._po(self.model('commerciale', 'purchase.order'))
+        with self.assertRaises(UserError):
+            self._payer(demande)
+        brouillon.action_confirm()
+        with self.assertRaises(UserError):
+            self._payer(brouillon, 61)
+        # montants falsifiés dans la requête : le reste réel fait foi
+        with self.assertRaises(UserError):
+            self._payer(brouillon, 61, amount_total=1000)
+        achat = self._po(self.env['purchase.order'])
+        achat.button_confirm()
+        self.cashbox.total_amount = 10
+        with self.assertRaises(UserError):
+            self._payer(self.as_('commerciale', achat).with_context(beton_force_approve=True))
+        with self.assertRaises(UserError):
+            self._payer(brouillon, 5, payment_type='expense_sheet')
+        self.assertEqual(self.cashbox.total_amount, 10)
+
+    def test_autres_profils_ne_paient_pas(self):
+        for name in ('acheteur', 'centraliste'):
+            with self.assertRaises(AccessError):
+                self.model(name, 'beton.register.payment.wizard').create({})
+
+    def test_bouton_paiement(self):
+        for model in ('sale.order', 'purchase.order'):
+            self.assertIn('action_register_beton_payment', self._buttons('commerciale', model))
+        self.assertNotIn('action_register_beton_payment', self._buttons('acheteur', 'purchase.order'))
+        self.assertNotIn('action_create_beton_versement', self._buttons('commerciale', 'res.partner'))
+
     # ------------------------------------------------------------- Acheteur
 
     def test_acheteur_corrige_et_valide(self):

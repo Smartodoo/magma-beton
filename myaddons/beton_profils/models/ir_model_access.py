@@ -32,6 +32,7 @@ BETON_AUTORISES = {
         'beton.transport.ligne',      # camions du programme
         'beton.annulation.wizard',    # annulation d'un programme
         'beton.motif.annulation',
+        'beton.register.payment.wizard',  # paiement d'une vente ou d'un achat
         'beton.bon.sortie',           # créé à la confirmation d'une vente
     },
 }

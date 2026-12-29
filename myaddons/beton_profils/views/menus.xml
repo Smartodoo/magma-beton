@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Caisse : menu ouvert au groupe « Lecture seule » (écriture bloquée par le serveur) -->
+    <record id="beton_caisse.menu_beton_caisse_root" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('beton_caisse.group_beton_caisse_lecture_seule'))]"/>
+    </record>
+
+    <!-- Stock : consultation -->
+    <record id="action_etat_stock" model="ir.actions.act_window">
+        <field name="name">État du stock</field>
+        <field name="res_model">stock.quant</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="stock.view_stock_quant_tree"/>
+        <field name="domain">[('location_id.usage', '=', 'internal')]</field>
+    </record>
+    <menuitem id="menu_etat_stock" name="État du stock" parent="stock.menu_stock_root"
+              action="action_etat_stock" sequence="3" groups="group_commerciale"/>
+
+    <record id="action_mouvements_stock" model="ir.actions.act_window">
+        <field name="name">Mouvements de stock</field>
+        <field name="res_model">stock.move.line</field>
+        <field name="view_mode">tree</field>
+        <field name="domain">[('state', '=', 'done')]</field>
+        <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
+    </record>
+    <menuitem id="menu_mouvements_stock" name="Mouvements de stock" parent="stock.menu_stock_root"
+              action="action_mouvements_stock" sequence="4" groups="group_commerciale"/>
+
+    <!-- Fiche contact : versements visibles seulement avec un accès caisse -->
+    <record id="view_partner_form_versements" model="ir.ui.view">
+        <field name="name">res.partner.form.beton.profils</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="beton_caisse.view_partner_form_inherit_beton_caisse"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='beton_versement_ids']" position="attributes">
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule</attribute>
+            </xpath>
+            <xpath expr="//field[@name='beton_versement_ids']/preceding-sibling::separator[1]" position="attributes">
+                <attribute name="groups">beton_caisse.group_beton_caisse_caissier,beton_caisse.group_beton_caisse_lecture_seule</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Programme : la vente liée n'est visible qu'avec un accès aux ventes -->
+    <record id="view_production_form_vente" model="ir.ui.view">
+        <field name="name">mrp.production.form.beton.profils</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="beton_base.view_mrp_production_form_inherit_beton"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_voir_vente']" position="attributes">
+                <attribute name="groups">sales_team.group_sale_salesman,mrp.group_mrp_user</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

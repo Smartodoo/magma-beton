@@ -1,0 +1,17 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_vehicle_commerciale,fleet.vehicle.commerciale,fleet.model_fleet_vehicle,group_commerciale,1,0,0,0
+access_vehicle_model_commerciale,fleet.vehicle.model.commerciale,fleet.model_fleet_vehicle_model,group_commerciale,1,0,0,0
+access_vehicle_brand_commerciale,fleet.vehicle.model.brand.commerciale,fleet.model_fleet_vehicle_model_brand,group_commerciale,1,0,0,0
+access_employee_commerciale,hr.employee.commerciale,hr.model_hr_employee,group_commerciale,1,0,0,0
+access_production_centraliste,mrp.production.centraliste,mrp.model_mrp_production,group_centraliste,1,0,0,0
+access_bom_centraliste,mrp.bom.centraliste,mrp.model_mrp_bom,group_centraliste,1,0,0,0
+access_bom_line_centraliste,mrp.bom.line.centraliste,mrp.model_mrp_bom_line,group_centraliste,1,0,0,0
+access_bom_byproduct_centraliste,mrp.bom.byproduct.centraliste,mrp.model_mrp_bom_byproduct,group_centraliste,1,0,0,0
+access_workorder_centraliste,mrp.workorder.centraliste,mrp.model_mrp_workorder,group_centraliste,1,0,0,0
+access_workcenter_centraliste,mrp.workcenter.centraliste,mrp.model_mrp_workcenter,group_centraliste,1,0,0,0
+access_move_centraliste,stock.move.centraliste,stock.model_stock_move,group_centraliste,1,0,0,0
+access_move_line_centraliste,stock.move.line.centraliste,stock.model_stock_move_line,group_centraliste,1,0,0,0
+access_picking_type_centraliste,stock.picking.type.centraliste,stock.model_stock_picking_type,group_centraliste,1,0,0,0
+access_unbuild_centraliste,mrp.unbuild.centraliste,mrp.model_mrp_unbuild,group_centraliste,1,0,0,0
+access_scrap_centraliste,stock.scrap.centraliste,stock.model_stock_scrap,group_centraliste,1,0,0,0
+access_picking_centraliste,stock.picking.centraliste,stock.model_stock_picking,group_centraliste,1,0,0,0

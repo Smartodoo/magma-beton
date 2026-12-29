@@ -5,10 +5,6 @@ BOUTONS = {
     ('commerciale', 'purchase.order'): {
         'button_confirm', 'button_approve', 'button_done', 'button_unlock',
         'action_create_invoice'},
-    ('commerciale', 'product.template'): {
-        'action_update_quantity_on_hand', 'action_product_replenish'},
-    ('commerciale', 'product.product'): {
-        'action_update_quantity_on_hand', 'action_product_replenish'},
     ('acheteur', 'purchase.order'): {'action_create_invoice'},
     ('acheteur', 'stock.picking'): {'button_validate'},
 }

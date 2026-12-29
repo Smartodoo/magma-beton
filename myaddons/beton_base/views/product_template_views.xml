@@ -172,7 +172,7 @@
         <field name="res_model">product.template</field>
         <field name="view_mode">tree,form</field>
         <field name="domain">[('classification_produit', '=', 'matiere_premiere')]</field>
-        <field name="context">{'default_classification_produit': 'matiere_premiere', 'default_type': 'product'}</field>
+        <field name="context">{'default_classification_produit': 'matiere_premiere', 'default_type': 'product', 'default_detailed_type': 'product'}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Créer votre première matière première

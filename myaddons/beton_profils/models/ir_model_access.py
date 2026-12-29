@@ -8,17 +8,6 @@ ALL = (W, C, U)
 # à tous les employés par beton_base.
 INTERDITS = {
     'commerciale': {
-        'stock.quant': ALL,
-        'stock.scrap': ALL,
-        'stock.change.product.qty': ALL,
-        'stock.inventory.adjustment.name': ALL,
-        'stock.inventory.conflict': ALL,
-        'stock.inventory.warning': ALL,
-        'stock.request.count': ALL,
-        'stock.warehouse.orderpoint': ALL,
-        'stock.orderpoint.snooze': ALL,
-        'stock.replenishment.option': ALL,
-        'product.replenish': ALL,
         'mrp.unbuild': ALL,
         'account.move': ALL,
         'account.move.line': ALL,

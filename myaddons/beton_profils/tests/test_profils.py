@@ -126,7 +126,7 @@ class TestProfils(TransactionCase):
         self.assertEqual(picking.state, 'done')
         self.assertEqual(len(order.picking_ids), 2)
 
-    def test_commerciale_pas_de_mouvement_libre(self):
+    def test_commerciale_transfert_interne_et_reception_libre(self):
         warehouse = self.env['stock.warehouse'].search([], limit=1)
         supplier_loc = self.env.ref('stock.stock_location_suppliers')
         for ptype, src, dst in (
@@ -137,36 +137,52 @@ class TestProfils(TransactionCase):
                 'location_dest_id': dst.id,
                 'move_ids': [(0, 0, {
                     'name': 'x', 'product_id': self.matiere.id, 'product_uom_qty': 9,
-                    'quantity': 9, 'location_id': src.id, 'location_dest_id': dst.id})]})
-            with self.assertRaises(UserError):
-                picking.button_validate()
+                    'location_id': src.id, 'location_dest_id': dst.id})]})
+            picking.action_confirm()
+            self._done(picking)
 
-    def test_commerciale_inventaire_lecture_seule(self):
-        quant = self.env['stock.quant'].search([
+    def _quant(self):
+        return self.env['stock.quant'].search([
             ('product_id', '=', self.matiere.id), ('location_id', '=', self.stock_loc.id)])
-        as_com = self.as_('commerciale', quant).with_context(inventory_mode=True)
-        self.assertEqual(as_com.quantity, 1000)
-        with self.assertRaises(UserError):
-            as_com.write({'inventory_quantity': 1})
-        with self.assertRaises(UserError):
-            as_com.create({'product_id': self.matiere.id,
-                           'location_id': self.stock_loc.id, 'inventory_quantity': 1})
-        with self.assertRaises(UserError):
-            as_com.action_apply_inventory()
-        with self.assertRaises(UserError):
-            self.model('commerciale', 'stock.scrap').create({
-                'product_id': self.matiere.id, 'scrap_qty': 1})
-        self.assertEqual(quant.quantity, 1000)
 
-    def test_commerciale_ne_modifie_pas_un_transfert_termine(self):
-        order = self._po(self.env['purchase.order'])
-        order.button_confirm()
-        picking = self.as_('commerciale', order.picking_ids)
-        self._done(picking)
-        with self.assertRaises(UserError):
-            picking.move_line_ids.write({'quantity': 500})
-        with self.assertRaises(UserError):
-            picking.move_ids.write({'quantity': 500})
+    def test_commerciale_ajuste_inventaire(self):
+        quant = self._quant()
+        as_com = self.as_('commerciale', quant).with_context(inventory_mode=True)
+        as_com.write({'inventory_quantity': 800})
+        as_com.action_apply_inventory()
+        self.assertEqual(quant.quantity, 800)
+        as_com.create({'product_id': self.beton.id, 'location_id': self.stock_loc.id,
+                       'inventory_quantity': 50}).action_apply_inventory()
+        self.assertEqual(self.beton.qty_available, 50)
+
+    def test_commerciale_rebut_et_reapprovisionnement(self):
+        scrap = self.model('commerciale', 'stock.scrap').create({
+            'product_id': self.matiere.id, 'scrap_qty': 1})
+        scrap.action_validate()
+        self.assertEqual(scrap.state, 'done')
+        self.model('commerciale', 'stock.warehouse.orderpoint').create({
+            'product_id': self.matiere.id, 'product_min_qty': 5, 'product_max_qty': 10})
+
+    def test_commerciale_configure_inventaire(self):
+        self.model('commerciale', 'stock.location').create({
+            'name': 'Silo test', 'location_id': self.stock_loc.id})
+
+    def test_commerciale_cree_matiere_premiere(self):
+        action = self.env.ref('beton_base.action_beton_matieres')
+        form = Form(self.model('commerciale', 'product.template').with_context(
+            **safe_eval(action.context)))
+        form.name = 'Sable test'
+        form.uom_id = self.env.ref('uom.product_uom_unit')
+        self.assertEqual(form.save().classification_produit, 'matiere_premiere')
+
+    def test_autres_profils_ne_modifient_pas_le_stock(self):
+        for name in ('acheteur', 'centraliste'):
+            quant = self.as_(name, self._quant()).with_context(inventory_mode=True)
+            for call in (lambda: quant.write({'inventory_quantity': 1}),
+                         quant.action_apply_inventory):
+                with self.assertRaises(UserError):
+                    call()
+        self.assertEqual(self._quant().quantity, 1000)
 
     def test_commerciale_contacts(self):
         for kind in ('client', 'fournisseur'):
@@ -285,9 +301,10 @@ class TestProfils(TransactionCase):
                  'beton_base.beton_menu_clients', 'beton_base.beton_menu_fournisseurs',
                  'beton_caisse.menu_beton_caisse_entry',
                  'beton_caisse.menu_beton_caisse_expense_purchase',
-                 'beton_profils.menu_etat_stock'],
-                ['stock.menu_action_inventory_tree', 'stock.menu_stock_scrap',
-                 'beton_caisse.menu_beton_versement', 'beton_base.beton_menu_cout_revient',
+                 'beton_base.beton_menu_matieres',
+                 'stock.menu_action_inventory_tree', 'stock.menu_stock_scrap',
+                 'stock.menu_product_stock', 'stock.menu_action_warehouse_form'],
+                ['beton_caisse.menu_beton_versement', 'beton_base.beton_menu_cout_revient',
                  'beton_base.beton_menu_dashboard']),
             'acheteur': (
                 ['purchase.menu_purchase_rfq', 'purchase.menu_purchase_form_action'],
@@ -325,7 +342,8 @@ class TestProfils(TransactionCase):
         spec = {}
         for field in node.iter('field'):
             parent = field.getparent()
-            while parent is not node and parent.tag != 'field':
+            # <groupby> : champs du modèle regroupé, lus à part par le client web
+            while parent is not node and parent.tag not in ('field', 'groupby'):
                 parent = parent.getparent()
             if parent is not node:
                 continue

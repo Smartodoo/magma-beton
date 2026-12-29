@@ -149,8 +149,8 @@ class BetonRegisterPaymentWizard(models.TransientModel):
 
     def action_register_payment(self):
         self.ensure_one()
-        if self.montant <= 0:
-            raise UserError(_("Le montant doit être supérieur à zéro."))
+        if self.montant < 0:
+            raise UserError(_("Le montant ne peut pas être négatif."))
 
         if self.amount_remaining <= 0:
             raise UserError(_("Ce bon est déjà totalement payé."))

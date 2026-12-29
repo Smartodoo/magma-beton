@@ -259,6 +259,27 @@ class TestProfils(TransactionCase):
         self.assertEqual(self.cashbox.total_amount, 4950)
         self.assertEqual(order.beton_expense_ids.user_id, self.users['commerciale'])
 
+    def test_paiement_a_zero_accepte(self):
+        vente = self._so(self.model('commerciale', 'sale.order'))
+        vente.action_confirm()
+        achat = self._po(self.env['purchase.order'])
+        achat.button_confirm()
+        self.cashbox.total_amount = 0
+        for order, lignes in ((vente, 'beton_entry_ids'),
+                              (self.as_('commerciale', achat), 'beton_expense_ids')):
+            with self.subTest(order=order.name):
+                self._payer(order, 0)
+                self.assertEqual(order[lignes].mapped('amount_paid'), [0])
+                self.assertEqual(order[lignes].state, 'approuve')
+                self.assertEqual(order.beton_payment_state, 'not_paid')
+                self.assertEqual(order.beton_amount_residual, order.amount_total)
+                self.assertEqual(self.cashbox.total_amount, 0)
+                with self.assertRaises(UserError):
+                    self._payer(order, -5)
+        self._payer(vente)  # le vrai paiement reste possible ensuite
+        self.assertEqual(vente.beton_payment_state, 'paid')
+        self.assertEqual(self.cashbox.total_amount, 60)
+
     def test_commerciale_paiements_refuses(self):
         brouillon = self._so(self.model('commerciale', 'sale.order'))
         with self.assertRaises(UserError):

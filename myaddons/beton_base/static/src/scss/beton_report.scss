@@ -129,3 +129,9 @@ $bt-ko: #dc3545;
     .bt-bg-primary { background: $bt-primary; color: #fff; }
     .bt-bg-accent { background: $bt-accent; color: #fff; }
 }
+
+// Pied de page : lignes resserrées, sinon le NIS et le numéro de page sortent
+// de la marge basse de la feuille et ne s'impriment pas.
+.footer p {
+    margin: 0;
+}

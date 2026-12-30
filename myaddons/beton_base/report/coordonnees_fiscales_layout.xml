@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Numéros fiscaux de la société sous le pied de page, dans chaque mise en page PDF -->
+    <template id="coordonnees_fiscales_pied">
+        <t t-set="fiscales" t-value="company._beton_coordonnees_fiscales()"/>
+        <div t-if="fiscales" t-out="fiscales"/>
+    </template>
+
+    <template id="external_layout_boxed_fiscales" inherit_id="web.external_layout_boxed">
+        <xpath expr="//*[@t-field='company.report_footer']" position="after">
+            <t t-call="beton_base.coordonnees_fiscales_pied"/>
+        </xpath>
+    </template>
+
+    <template id="external_layout_standard_fiscales" inherit_id="web.external_layout_standard">
+        <xpath expr="//*[@t-field='company.report_footer']" position="after">
+            <t t-call="beton_base.coordonnees_fiscales_pied"/>
+        </xpath>
+    </template>
+
+    <template id="external_layout_striped_fiscales" inherit_id="web.external_layout_striped">
+        <xpath expr="//*[@t-field='company.report_footer']" position="after">
+            <t t-call="beton_base.coordonnees_fiscales_pied"/>
+        </xpath>
+    </template>
+
+    <template id="external_layout_bold_fiscales" inherit_id="web.external_layout_bold">
+        <xpath expr="//*[@t-field='company.report_footer']" position="after">
+            <t t-call="beton_base.coordonnees_fiscales_pied"/>
+        </xpath>
+    </template>
+</odoo>

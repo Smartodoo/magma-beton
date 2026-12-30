@@ -1,6 +1,6 @@
 {
     'name': 'Gestion Centrale à Béton',
-    'version': '17.0.1.0.2',
+    'version': '17.0.1.0.3',
     'category': 'Manufacturing',
     'summary': 'Gestion complète d\'une centrale à béton',
     'description': """
@@ -37,6 +37,7 @@
         'views/centrale_views.xml',
         'views/chantier_views.xml',
         'views/res_partner_views.xml',
+        'views/res_company_views.xml',
         'views/formule_views.xml',
         'views/fabrication_views.xml',
         'views/product_template_views.xml',
@@ -70,6 +71,7 @@
         'views/alerte_reappro_views.xml',
         'views/res_config_settings_views.xml',
         'views/beton_menu.xml',
+        'report/coordonnees_fiscales_layout.xml',
         'report/analysis_reports.xml',
         'report/bon_livraison_report.xml',
         'report/bon_transfert_interne_report.xml',

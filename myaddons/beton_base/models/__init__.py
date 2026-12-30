@@ -1,6 +1,7 @@
 from . import centrale
 from . import societe_appartenance
 from . import res_partner
+from . import res_company
 from . import chantier
 from . import formule
 from . import product_template

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Ventes et achats confirmés, à régler depuis le bon -->
+    <record id="view_sale_order_tree_caissier" model="ir.ui.view">
+        <field name="name">sale_order.tree.caissier</field>
+        <field name="model">sale.order</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="date_order" widget="date"/>
+                <field name="partner_id" string="Client"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount_total" sum="Total"/>
+                <field name="beton_amount_paid" string="Payé" sum="Total payé"/>
+                <field name="beton_amount_residual" string="Reste à payer" sum="Total reste"/>
+                <field name="beton_payment_state" string="État paiement" widget="badge"
+                       decoration-success="beton_payment_state == 'paid'"
+                       decoration-warning="beton_payment_state == 'partial'"
+                       decoration-danger="beton_payment_state == 'not_paid'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_purchase_order_tree_caissier" model="ir.ui.view">
+        <field name="name">purchase_order.tree.caissier</field>
+        <field name="model">purchase.order</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="date_approve" widget="date"/>
+                <field name="partner_id" string="Fournisseur"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount_total" sum="Total"/>
+                <field name="beton_amount_paid" string="Payé" sum="Total payé"/>
+                <field name="beton_amount_residual" string="Reste à payer" sum="Total reste"/>
+                <field name="beton_payment_state" string="État paiement" widget="badge"
+                       decoration-success="beton_payment_state == 'paid'"
+                       decoration-warning="beton_payment_state == 'partial'"
+                       decoration-danger="beton_payment_state == 'not_paid'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_ventes_caissier" model="ir.actions.act_window">
+        <field name="name">Ventes à encaisser</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_sale_order_tree_caissier"/>
+        <field name="search_view_id" ref="sale.sale_order_view_search_inherit_sale"/>
+        <field name="domain">[('state', 'in', ('sale', 'done'))]</field>
+        <field name="context">{'search_default_filter_beton_not_paid': 1, 'search_default_filter_beton_partial': 1}</field>
+    </record>
+
+    <record id="action_achats_caissier" model="ir.actions.act_window">
+        <field name="name">Achats à payer</field>
+        <field name="res_model">purchase.order</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_purchase_order_tree_caissier"/>
+        <field name="search_view_id" ref="purchase.view_purchase_order_filter"/>
+        <field name="domain">[('state', 'in', ('purchase', 'done'))]</field>
+        <field name="context">{'search_default_filter_beton_not_paid': 1, 'search_default_filter_beton_partial': 1}</field>
+    </record>
+
+    <menuitem id="menu_ventes_caissier" name="Ventes à encaisser" sequence="1"
+              parent="beton_caisse.menu_beton_caisse_root" action="action_ventes_caissier"
+              groups="beton_caisse.group_beton_caisse_caissier"/>
+    <menuitem id="menu_achats_caissier" name="Achats à payer" sequence="1"
+              parent="beton_caisse.menu_beton_caisse_root" action="action_achats_caissier"
+              groups="beton_caisse.group_beton_caisse_caissier"/>
+
+    <!-- Dépenses de tous les employés (« Mes dépenses » d'Odoo est filtré sur soi) -->
+    <record id="action_depenses_caissier" model="ir.actions.act_window">
+        <field name="name">Dépenses</field>
+        <field name="res_model">hr.expense</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_id" ref="hr_expense.view_expenses_tree"/>
+        <field name="search_view_id" ref="hr_expense.hr_expense_view_search"/>
+    </record>
+    <menuitem id="menu_depenses_caissier" name="Dépenses" sequence="1"
+              parent="hr_expense.menu_hr_expense_root" action="action_depenses_caissier"
+              groups="group_caissier"/>
+
+    <!-- Note de frais : paiement direct en caisse après approbation -->
+    <record id="view_hr_expense_sheet_form_caissier" model="ir.ui.view">
+        <field name="name">hr.expense.sheet.form.caissier</field>
+        <field name="model">hr.expense.sheet</field>
+        <field name="inherit_id" ref="hr_expense.view_hr_expense_sheet_form"/>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_register_payment']" position="after">
+                <button name="action_beton_payer_note" type="object"
+                        string="Enregistrer un paiement" class="oe_highlight" icon="fa-money"
+                        invisible="state not in ('approve', 'post', 'done') or beton_payment_state == 'paid'"
+                        groups="beton_caisse.group_beton_caisse_caissier"/>
+            </xpath>
+            <!-- Un seul bouton de paiement : celui de la caisse remplace celui d'Odoo -->
+            <xpath expr="//button[@name='action_register_payment']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

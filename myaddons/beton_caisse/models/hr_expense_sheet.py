@@ -67,6 +67,25 @@ class HrExpenseSheet(models.Model):
             action['context'] = ctx
         return action
 
+    def action_beton_payer_note(self):
+        """Paiement par la caisse : comptabilise la note si besoin, puis la règle."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Enregistrer un paiement',
+            'res_model': 'beton.register.payment.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'active_model': 'hr.expense.sheet', 'active_id': self.id},
+        }
+
+    def _check_can_create_move(self):
+        # Odoo exige un e-mail professionnel, inutile pour un paiement en caisse
+        if self.env.context.get('beton_paiement_caisse') and all(
+                sheet.state == 'approve' and sheet.journal_id for sheet in self):
+            return
+        return super()._check_can_create_move()
+
     def action_sheet_move_create(self):
         """Force le flux 'own_account' pour TOUTES les notes de frais
         (employé ET société) : on bascule temporairement les expenses en

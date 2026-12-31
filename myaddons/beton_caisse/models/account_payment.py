@@ -239,8 +239,8 @@ class AccountPayment(models.Model):
         vals.update(bank_vals)
         expense = self.env['beton.caisse.expense'].create(vals)
         # Auto-approbation forcée : la caisse est débitée même si solde insuffisant
-        # (protection conservée pour les approbations manuelles)
-        expense.with_context(beton_force_approve=True).action_approve()
+        # (protection conservée pour les approbations manuelles et les notes de frais)
+        expense.with_context(beton_force_approve=not expense_sheet).action_approve()
         if cashbox.total_amount < 0:
             expense.message_post(body=_(
                 "Attention : la caisse '%s' est passée en solde négatif (%s)."
@@ -321,6 +321,9 @@ class AccountPaymentRegister(models.TransientModel):
         payments = super()._create_payments()
         if not payments:
             return payments
+        if self.env.su:
+            # Odoo retire sudo() du résultat ; le caissier paie une note en sudo
+            payments = payments.sudo()
 
         # Force-set des champs béton + chèque sur tous les paiements créés
         write_vals = {}

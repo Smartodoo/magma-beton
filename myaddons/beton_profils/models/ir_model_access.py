@@ -28,6 +28,9 @@ INTERDITS = {
     },
     'caissier': {
         'res.partner': (U,),
+        # Donnés par le groupe « Notes de frais », inutiles à la caisse
+        'account.analytic.line': ALL,
+        'mail.activity.type': ALL,
     },
 }
 # Modèles béton nécessaires au travail de chaque profil

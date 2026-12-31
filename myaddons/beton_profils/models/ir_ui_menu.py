@@ -33,6 +33,10 @@ MENUS = {
         'mail.menu_root_discuss',
         'contacts.res_partner_menu_contacts',
         'beton_caisse.menu_beton_caisse_root',
+        'beton_profils.menu_depenses_caissier',
+        'hr_expense.menu_hr_expense_report',
+        'hr_expense.menu_hr_expense_reports',
+        'hr_expense.menu_hr_product',
     ),
 }
 

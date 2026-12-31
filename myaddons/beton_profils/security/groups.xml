@@ -93,10 +93,11 @@
     <record id="group_caissier" model="res.groups">
         <field name="name">Caissier</field>
         <field name="category_id" ref="module_category_beton_profils"/>
-        <field name="comment">Caisse (uniquement les caisses dont il est responsable) et contacts, sans suppression.</field>
+        <field name="comment">Caisse (uniquement les caisses dont il est responsable) : paiement des ventes et achats confirmés. Notes de frais complètes : saisie, approbation et paiement. Contacts, sans suppression.</field>
         <field name="implied_ids" eval="[
             (4, ref('base.group_user')),
             (4, ref('beton_caisse.group_beton_caisse_caissier')),
+            (4, ref('hr_expense.group_hr_expense_manager')),
             (4, ref('base.group_partner_manager'))]"/>
     </record>
 </odoo>

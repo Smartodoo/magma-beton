@@ -128,7 +128,7 @@ class BetonRegisterPaymentWizard(models.TransientModel):
             ])
             cumul = sum(existing.mapped('amount_paid'))
             remaining = sheet.total_amount - cumul
-            employee = sheet.employee_id
+            employee = sheet.employee_id.sudo()  # fiche RH fermée au caissier
             partner = employee.work_contact_id or (employee.user_id.partner_id if employee.user_id else False)
             res.update({
                 'expense_sheet_id': sheet.id,
@@ -251,24 +251,22 @@ class BetonRegisterPaymentWizard(models.TransientModel):
                 % (self.cashbox_id.name, self.cashbox_id.total_amount)
             )
 
-        existing = self.env['beton.caisse.expense'].search([
-            ('expense_sheet_id', '=', sheet.id),
-            ('state', '=', 'approuve'),
-        ])
-        cumul = sum(existing.mapped('amount_paid'))
-
-        employee = sheet.employee_id
-        partner = employee.work_contact_id or (employee.user_id.partner_id if employee.user_id else False)
-
-        vals = {
-            'cashbox_id': self.cashbox_id.id,
-            'expense_sheet_id': sheet.id,
-            'fournisseur': partner.id if partner else False,
-            'amount': sheet.total_amount,
-            'amount_paid': self.montant,
-            'amount_verse': cumul + self.montant,
-            'description': self.description or 'Paiement %s' % sheet.name,
-        }
-        vals.update(self._bank_vals())
-        expense = self.env['beton.caisse.expense'].create(vals)
-        expense.action_approve()
+        if sheet.state == 'approve':
+            sheet.with_context(beton_paiement_caisse=True).action_sheet_move_create()
+        journal = self.env['account.journal'].search([
+            ('type', '=', 'bank' if self.cashbox_id.type == 'banque' else 'cash'),
+            ('company_id', '=', sheet.company_id.id),
+        ], limit=1)
+        if not journal:
+            raise UserError(_("Aucun journal comptable pour la caisse '%s'.") % self.cashbox_id.name)
+        # Le paiement comptable solde la note et crée lui-même le décaissement
+        payments = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=sheet.account_move_ids.ids,
+        ).create({
+            'journal_id': journal.id,
+            'amount': self.montant,
+            'beton_cashbox_id': self.cashbox_id.id,
+        })._create_payments()
+        vals = self._bank_vals()
+        vals['description'] = self.description or 'Paiement %s' % sheet.name
+        self.env['beton.caisse.expense'].search([('payment_id', 'in', payments.ids)]).write(vals)

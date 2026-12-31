@@ -76,6 +76,13 @@ class PurchaseOrder(models.Model):
 class PurchaseOrderLine(models.Model):
     _inherit = 'purchase.order.line'
 
+    def _compute_forecasted_issue(self):
+        # Alerte de stock prévisionnel : elle lit les formules, fermées au caissier
+        if not self.env.su and self.env.user._beton_profils() == ('caissier',):
+            self.forecasted_issue = False
+            return
+        super()._compute_forecasted_issue()
+
     def _beton_check_non_validee(self):
         orders = self.order_id
         if orders._beton_limite() and any(o.state in VALIDES for o in orders):

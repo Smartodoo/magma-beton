@@ -41,3 +41,6 @@ access_sale_order_caissier,sale.order.caissier,sale.model_sale_order,group_caiss
 access_sale_order_line_caissier,sale.order.line.caissier,sale.model_sale_order_line,group_caissier,1,0,0,0
 access_purchase_order_caissier,purchase.order.caissier,purchase.model_purchase_order,group_caissier,1,0,0,0
 access_purchase_order_line_caissier,purchase.order.line.caissier,purchase.model_purchase_order_line,group_caissier,1,0,0,0
+access_sale_order_option_caissier,sale.order.option.caissier,sale_management.model_sale_order_option,group_caissier,1,0,0,0
+access_picking_caissier,stock.picking.caissier,stock.model_stock_picking,group_caissier,1,0,0,0
+access_stock_move_caissier,stock.move.caissier,stock.model_stock_move,group_caissier,1,0,0,0

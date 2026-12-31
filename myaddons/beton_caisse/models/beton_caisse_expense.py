@@ -174,7 +174,7 @@ class BetonCaisseExpense(models.Model):
     def _onchange_expense_sheet_id(self):
         if self.expense_sheet_id:
             sheet = self.expense_sheet_id
-            employee = sheet.employee_id
+            employee = sheet.employee_id.sudo()  # fiche RH fermée au caissier
             partner = employee.work_contact_id or (employee.user_id.partner_id if employee.user_id else False)
             self.fournisseur = partner or False
             self.amount = sheet.total_amount
@@ -200,7 +200,10 @@ class BetonCaisseExpense(models.Model):
                 rec.cashbox_id.sudo().total_amount += rec.amount_paid
                 rec.state = 'draft'
                 if rec.payment_id:
-                    rec.payment_id.sudo().unlink()
+                    # Un paiement lettré ne se supprime pas : délettré puis annulé
+                    payment = rec.payment_id.sudo()
+                    payment.action_draft()
+                    payment.action_cancel()
                     rec.payment_id = False
 
     def _update_globale(self):

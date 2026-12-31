@@ -34,7 +34,9 @@ class Base(models.AbstractModel):
         buttons = [b for b in arch.iter('button') if b.get('name') in hidden]
         if not self.check_access_rights('write', raise_exception=False):
             # Consultation seule : pas de bouton d'action dans l'en-tête
-            buttons += [b for b in arch.iterfind('.//header//button') if b not in buttons]
+            # (sauf le paiement en caisse, réservé par ses groupes)
+            buttons += [b for b in arch.iterfind('.//header//button')
+                        if b not in buttons and b.get('name') != 'action_register_beton_payment']
         for button in buttons:
             button.getparent().remove(button)
         return arch, view

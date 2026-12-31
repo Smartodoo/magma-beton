@@ -772,6 +772,265 @@ class TestProfils(TransactionCase):
         with self.assertRaises(UserError):
             self.as_('acheteur', mo).button_mark_done()
 
+    # ---------------------------------- Caissier : paiements et notes de frais
+
+    def _employe(self, **vals):
+        return self.env['hr.employee'].create({'name': 'Employé T', **vals})
+
+    def _categorie(self):
+        return self.env['product.product'].create({
+            'name': 'Carburant T', 'detailed_type': 'service', 'can_be_expensed': True,
+            'sale_ok': False, 'purchase_ok': False, 'standard_price': 0,
+            'uom_id': self.env.ref('uom.product_uom_unit').id,
+            'uom_po_id': self.env.ref('uom.product_uom_unit').id,
+            'supplier_taxes_id': False})
+
+    def _note(self, montant=300, employe=None, approuver=True):
+        """Note saisie, soumise et approuvée par le caissier, comme à l'écran."""
+        with Form(self.model('caissier', 'hr.expense'),
+                  view='hr_expense.hr_expense_view_form') as form:
+            form.name = 'Gasoil'
+            form.employee_id = self.as_('caissier', employe or self._employe())
+            form.product_id = self.as_('caissier', self._categorie())
+            form.total_amount_currency = montant
+        depense = form.record
+        depense.action_submit_expenses()
+        note = depense.sheet_id
+        self.assertTrue(note)
+        note.action_submit_sheet()
+        if approuver:
+            note.action_approve_expense_sheets()
+            self.assertEqual(note.state, 'approve')
+        return note
+
+    def _payer_bouton(self, action, **vals):
+        """Assistant ouvert par le bouton, avec les mêmes valeurs que le client web."""
+        with Form(self.model('caissier', action['res_model']).with_context(
+                **action['context'])) as form:
+            form.cashbox_id = self.as_('caissier', vals.pop('cashbox_id', self.cashbox))
+            for name, value in vals.items():
+                form[name] = value
+        form.record.action_register_payment()
+
+    def test_caissier_paie_vente_et_achat_depuis_le_bon(self):
+        sale = self._so(self.env['sale.order'])
+        sale.action_confirm()
+        purchase = self._po(self.env['purchase.order'])
+        purchase.button_confirm()
+        for order in (sale, purchase):
+            self.assertIn('action_register_beton_payment', self._buttons('caissier', order._name))
+            self._payer_bouton(self.as_('caissier', order).action_register_beton_payment(), montant=20)
+            self.assertEqual(order.beton_amount_paid, 20)
+        self.assertEqual(self.cashbox.total_amount, 5000)
+        self.assertEqual(sale.beton_entry_ids.user_id, self.users['caissier'])
+        self.assertFalse({'action_confirm', 'action_cancel'} & self._buttons('caissier', 'sale.order'))
+        self.assertFalse({'button_confirm', 'button_cancel'} & self._buttons('caissier', 'purchase.order'))
+
+    def test_caissier_ne_paie_pas_un_bon_non_confirme(self):
+        for order in (self._so(self.env['sale.order']), self._po(self.env['purchase.order'])):
+            with self.assertRaises(UserError):
+                self._payer_bouton(self.as_('caissier', order).action_register_beton_payment(), montant=20)
+
+    def test_caissier_menus_bons_confirmes(self):
+        sale = self._so(self.env['sale.order'])
+        purchase = self._po(self.env['purchase.order'])
+        for order, xmlid in ((sale, 'beton_profils.action_ventes_caissier'),
+                             (purchase, 'beton_profils.action_achats_caissier')):
+            domain = safe_eval(self.env.ref(xmlid).domain)
+            Model = self.model('caissier', order._name)
+            self.assertNotIn(order.id, Model.search(domain).ids)
+            getattr(order, 'action_confirm' if order == sale else 'button_confirm')()
+            self.assertIn(order.id, Model.search(domain).ids)
+
+    def test_caissier_note_de_frais_complete(self):
+        # Employé sans e-mail professionnel : ne doit pas bloquer le paiement
+        note = self._note(300, self._employe(work_email=False))
+        self.assertIn('action_beton_payer_note', self._buttons('caissier', 'hr.expense.sheet'))
+        self._payer_bouton(note.action_beton_payer_note(), montant=100)
+        self.assertEqual(self.cashbox.total_amount, 4900)
+        self.assertEqual(note.beton_payment_state, 'partial')
+        self.assertEqual(note.sudo().account_move_ids.amount_residual, 200)
+        self._payer_bouton(note.action_beton_payer_note())
+        self.assertEqual(self.cashbox.total_amount, 4700)
+        self.assertEqual(note.beton_payment_state, 'paid')
+        self.assertEqual(note.state, 'done')
+        self.assertIn(note.payment_state, ('paid', 'in_payment'))
+        self.assertEqual(note.sudo().account_move_ids.amount_residual, 0)
+        decaissements = note.sudo().beton_expense_ids
+        self.assertEqual(sorted(decaissements.mapped('amount_paid')), [100, 200])
+        self.assertEqual(set(decaissements.mapped('state')), {'approuve'})
+        self.assertEqual(decaissements.cashbox_id, self.cashbox)
+        self.assertEqual(decaissements.user_id, self.users['caissier'])
+        self.assertEqual(decaissements.fournisseur, note.employee_id.sudo().work_contact_id)
+        with self.assertRaises(UserError):
+            self._payer_bouton(note.action_beton_payer_note(), montant=1)
+
+    def test_caissier_note_par_cheque_caisse_banque(self):
+        banque = self.env['beton.cashbox'].create({
+            'name': 'Banque T', 'type': 'banque', 'total_amount': 1000,
+            'responsible_ids': [(6, 0, self.users['caissier'].ids)]})
+        note = self._note(300)
+        self._payer_bouton(note.action_beton_payer_note(), cashbox_id=banque,
+                    payment_method='cheque', bank_reference='CHQ-1')
+        decaissement = note.sudo().beton_expense_ids
+        self.assertEqual(decaissement.payment_method, 'cheque')
+        self.assertEqual(decaissement.bank_reference, 'CHQ-1')
+        self.assertEqual(decaissement.payment_id.journal_id.type, 'bank')
+        self.assertEqual(banque.total_amount, 700)
+
+    def test_caissier_note_refus(self):
+        # Non approuvée
+        note = self._note(300, approuver=False)
+        with self.assertRaises(UserError):
+            self._payer_bouton(note.action_beton_payer_note())
+        note.action_approve_expense_sheets()
+        # Montant nul ou trop élevé
+        for montant in (0, 301):
+            with self.assertRaises(UserError):
+                self._payer_bouton(note.action_beton_payer_note(), montant=montant)
+        # Caisse d'un autre responsable, même en appelant le serveur directement
+        autre = self.env['beton.cashbox'].create({
+            'name': 'Autre T', 'total_amount': 9000, 'responsible_ids': [(6, 0, self.env.user.ids)]})
+        action = note.action_beton_payer_note()
+        wizard = self.model('caissier', action['res_model']).with_context(
+            **action['context']).create({'cashbox_id': autre.id, 'montant': 10})
+        with self.assertRaises(AccessError):
+            wizard.action_register_payment()
+        # Solde insuffisant : rien n'est enregistré
+        self.cashbox.total_amount = 50
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            self._payer_bouton(note.action_beton_payer_note())
+        self.assertEqual(self.cashbox.total_amount, 50)
+        self.assertFalse(note.sudo().beton_expense_ids)
+
+    def test_note_solde_insuffisant_bloque_aussi_admin(self):
+        """Paiement standard d'Odoo : la caisse ne devient plus négative."""
+        note = self._note(300).with_user(self.env.ref('base.user_admin'))
+        note.employee_id.work_email = 'employe@example.com'
+        note.action_sheet_move_create()
+        self.cashbox.total_amount = 50
+        action = note.action_register_payment()
+        wizard = self.env['account.payment.register'].with_user(note.env.user).with_context(
+            **action['context']).create({'beton_cashbox_id': self.cashbox.id})
+        with self.assertRaises(UserError):
+            wizard.action_create_payments()
+
+    def test_caissier_decaissement_manuel_sur_note_refuse(self):
+        note = self._note(300)
+        with self.assertRaises(UserError):
+            self.model('caissier', 'beton.caisse.expense').create({
+                'cashbox_id': self.cashbox.id, 'expense_sheet_id': note.id,
+                'amount': 300, 'amount_paid': 300, 'description': 'x'})
+
+    def test_caissier_annule_un_paiement_de_note(self):
+        note = self._note(300)
+        self._payer_bouton(note.action_beton_payer_note())
+        self.assertEqual(self.cashbox.total_amount, 4700)
+        note.beton_expense_ids.action_to_draft()
+        self.assertEqual(self.cashbox.total_amount, 5000)
+        self.assertEqual(note.state, 'post')
+        self.assertEqual(note.sudo().account_move_ids.amount_residual, 300)
+        with self.assertRaises(UserError):
+            note.beton_expense_ids.action_approve()
+        self._payer_bouton(note.action_beton_payer_note())
+        self.assertEqual(self.cashbox.total_amount, 4700)
+        self.assertEqual(note.state, 'done')
+
+    def test_admin_paie_ventes_achats_et_notes(self):
+        """L'administrateur dispose des mêmes boutons et menus que le caissier."""
+        admin = self.env.ref('base.user_admin')
+        self.users['admin'] = admin
+        self.addCleanup(self.users.pop, 'admin')
+        self.cashbox.responsible_ids = [(4, admin.id)]
+        note = self._note(300, self._employe(work_email=False)).with_user(admin)
+        boutons = self._buttons('admin', 'hr.expense.sheet')
+        self.assertIn('action_beton_payer_note', boutons)
+        arch = etree.fromstring(self.model('admin', 'hr.expense.sheet').get_view(view_type='form')['arch'])
+        for bouton in arch.iterfind('.//button[@name="action_register_payment"]'):
+            self.assertEqual(bouton.get('invisible'), '1', 'un seul bouton de paiement')
+        for model in ('sale.order', 'purchase.order'):
+            self.assertIn('action_register_beton_payment', self._buttons('admin', model))
+        visibles = self._menus('admin')
+        for xmlid in ('beton_profils.menu_ventes_caissier', 'beton_profils.menu_achats_caissier'):
+            self.assertIn(self.env.ref(xmlid), visibles)
+        action = note.action_beton_payer_note()
+        with Form(self.model('admin', action['res_model']).with_context(**action['context'])) as form:
+            form.cashbox_id = self.as_('admin', self.cashbox)
+        form.record.action_register_payment()
+        self.assertEqual(self.cashbox.total_amount, 4700)
+        self.assertEqual(note.state, 'done')
+        self.assertEqual(note.account_move_ids.amount_residual, 0)
+        self.assertEqual(note.beton_expense_ids.user_id, admin)
+
+    def test_admin_non_responsable_de_la_caisse(self):
+        """Un admin paie depuis toute caisse, même sans en être responsable."""
+        admin = self.env.ref('base.user_admin').copy({
+            'name': 'Admin T', 'login': 'test_profil_admin_t'})
+        self.assertTrue(admin.has_group('beton_caisse.group_beton_caisse_comptable'))
+        self.assertNotIn(admin, self.cashbox.responsible_ids)
+        self.users['admin'] = admin
+        self.addCleanup(self.users.pop, 'admin')
+        sale = self._so(self.env['sale.order'])
+        sale.action_confirm()
+        purchase = self._po(self.env['purchase.order'])
+        purchase.button_confirm()
+        note = self._note(300)
+        for record, action in ((sale, 'action_register_beton_payment'),
+                               (purchase, 'action_register_beton_payment'),
+                               (note, 'action_beton_payer_note')):
+            with self.subTest(model=record._name):
+                res = getattr(record.with_user(admin), action)()
+                with Form(self.model('admin', res['res_model']).with_context(**res['context'])) as form:
+                    form.cashbox_id = self.as_('admin', self.cashbox)
+                form.record.action_register_payment()
+                self.assertEqual(record.beton_payment_state, 'paid')
+        # Il voit aussi les paiements saisis par les autres
+        self.assertEqual(self.model('admin', 'beton.caisse.expense').search_count(
+            [('cashbox_id', '=', self.cashbox.id)]), 2)
+
+    def test_caissier_refuse_une_note(self):
+        note = self._note(300, approuver=False)
+        self.model('caissier', 'hr.expense.refuse.wizard').with_context(
+            active_model='hr.expense.sheet', active_ids=note.ids).create(
+            {'reason': 'Sans reçu', 'sheet_ids': [(6, 0, note.ids)]}).action_refuse()
+        self.assertEqual(note.state, 'cancel')
+
+    def test_caissier_categories_de_frais_seulement(self):
+        with Form(self.model('caissier', 'product.product').with_context(
+                default_can_be_expensed=1, default_detailed_type='service'),
+                view='hr_expense.product_product_expense_form_view') as form:
+            form.name = 'Repas T'
+            form.uom_id = self.env.ref('uom.product_uom_unit')
+        categorie = form.record
+        self.assertEqual((categorie.can_be_expensed, categorie.sale_ok, categorie.purchase_ok),
+                         (True, False, False))
+        categorie.name = 'Repas'
+        beton = self.as_('caissier', self.beton)
+        for call in (lambda: beton.write({'list_price': 1}),
+                     lambda: beton.product_tmpl_id.write({'list_price': 1}),
+                     lambda: beton.write({'standard_price': 1}),
+                     lambda: beton.product_tmpl_id.unlink(),
+                     lambda: categorie.write({'sale_ok': True}),
+                     lambda: beton.product_tmpl_id.write({
+                         'can_be_expensed': True, 'sale_ok': False, 'purchase_ok': False})):
+            with self.assertRaises(UserError):
+                call()
+        categorie.unlink()
+
+    def test_caissier_pas_de_comptabilite(self):
+        for model in ('account.move', 'account.payment', 'account.analytic.line'):
+            self.assertFalse(self.model('caissier', model).check_access_rights('create', False), model)
+        self.assertFalse({'action_sheet_move_create', 'action_register_payment'}
+                         & self._buttons('caissier', 'hr.expense.sheet'))
+
+    def test_autres_profils_ne_paient_pas_les_notes(self):
+        note = self._note(300)
+        wizard = self.model('commerciale', 'beton.register.payment.wizard').create({
+            'cashbox_id': self.cashbox.id, 'montant': 10,
+            'payment_type': 'expense_sheet', 'expense_sheet_id': note.id})
+        with self.assertRaises(UserError):
+            wizard.action_register_payment()
+
     # ---------------------------------------------------------------- Écrans
 
     def _menus(self, name):
@@ -807,8 +1066,12 @@ class TestProfils(TransactionCase):
         expected['caissier'] = (
             ['beton_caisse.menu_beton_cashbox', 'beton_caisse.menu_beton_caisse_entry',
              'beton_caisse.menu_beton_caisse_expense_purchase', 'beton_caisse.menu_beton_versement',
-             'contacts.res_partner_menu_contacts'],
+             'contacts.res_partner_menu_contacts', 'beton_profils.menu_ventes_caissier',
+             'beton_profils.menu_achats_caissier', 'beton_profils.menu_depenses_caissier',
+             'beton_caisse.menu_beton_caisse_expense_note_frais',
+             'hr_expense.menu_hr_expense_report', 'hr_expense.menu_hr_product'],
             ['beton_base.beton_menu_fabrication', 'beton_base.beton_menu_ventes',
+             'hr_expense.menu_hr_expense_global_settings',
              'beton_base.beton_menu_dashboard', 'sale.sale_menu_root',
              'purchase.menu_purchase_root', 'stock.menu_stock_root'])
         for name, (shown, hidden) in expected.items():
@@ -881,6 +1144,13 @@ class TestProfils(TransactionCase):
         self._po(self.env['purchase.order'])
         po = self._po(self.env['purchase.order'])
         po.button_confirm()
+        # Bons déjà facturés : leurs écrans lisent aussi les factures
+        so.order_line.qty_delivered = 3
+        so._create_invoices()
+        po.order_line.qty_received = 5
+        po.action_create_invoice()
+        self.assertTrue(so.invoice_ids and po.invoice_ids)
+        self._note(300)
         mo = self._mo(self.env['mrp.production'])
         mo.transport_ligne_ids = [(0, 0, {'quantite': 4})]
         mo.action_confirm()

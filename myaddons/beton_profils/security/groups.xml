@@ -28,7 +28,55 @@
     <record id="group_centraliste" model="res.groups">
         <field name="name">Centraliste</field>
         <field name="category_id" ref="module_category_beton_profils"/>
-        <field name="comment">Programmes et clients en lecture. Peut lancer la production (« Tout produire »).</field>
+        <field name="comment">Accès complet aux programmes, production comprise. Crée des bons d'achat, sans les modifier ni les valider, et voit uniquement les siens. Clients en lecture.</field>
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+
+    <!-- L'écran d'un bon d'achat lit ses lignes de facture : rien d'autre de la comptabilité -->
+    <record id="rule_move_line_achat_centraliste" model="ir.rule">
+        <field name="name">Centraliste : lignes de facture des bons d'achat</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[('purchase_line_id.order_id.create_uid', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_centraliste'))]"/>
+    </record>
+
+    <!-- Bons d'achat : le centraliste voit uniquement ceux qu'il a créés -->
+    <record id="rule_purchase_order_centraliste" model="ir.rule">
+        <field name="name">Centraliste : ses bons d'achat</field>
+        <field name="model_id" ref="purchase.model_purchase_order"/>
+        <field name="domain_force">[('create_uid', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_centraliste'))]"/>
+    </record>
+
+    <record id="rule_purchase_order_line_centraliste" model="ir.rule">
+        <field name="name">Centraliste : lignes de ses bons d'achat</field>
+        <field name="model_id" ref="purchase.model_purchase_order_line"/>
+        <field name="domain_force">[('order_id.create_uid', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('group_centraliste'))]"/>
+    </record>
+
+    <!-- Un utilisateur qui a aussi un profil d'achat garde la vue complète -->
+    <record id="rule_purchase_order_utilisateur_achat" model="ir.rule">
+        <field name="name">Utilisateur achats : tous les bons</field>
+        <field name="model_id" ref="purchase.model_purchase_order"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('purchase.group_purchase_user'))]"/>
+    </record>
+
+    <record id="rule_purchase_order_line_utilisateur_achat" model="ir.rule">
+        <field name="name">Utilisateur achats : toutes les lignes</field>
+        <field name="model_id" ref="purchase.model_purchase_order_line"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('purchase.group_purchase_user'))]"/>
+    </record>
+
+    <record id="group_caissier" model="res.groups">
+        <field name="name">Caissier</field>
+        <field name="category_id" ref="module_category_beton_profils"/>
+        <field name="comment">Caisse (uniquement les caisses dont il est responsable) et contacts, sans suppression.</field>
+        <field name="implied_ids" eval="[
+            (4, ref('base.group_user')),
+            (4, ref('beton_caisse.group_beton_caisse_caissier')),
+            (4, ref('base.group_partner_manager'))]"/>
     </record>
 </odoo>

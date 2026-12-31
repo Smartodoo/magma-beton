@@ -27,6 +27,12 @@ MENUS = {
         'mail.menu_root_discuss',
         'beton_base.beton_menu_fabrication',
         'beton_base.beton_menu_clients',
+        'beton_base.beton_menu_achats',
+    ),
+    'caissier': (
+        'mail.menu_root_discuss',
+        'contacts.res_partner_menu_contacts',
+        'beton_caisse.menu_beton_caisse_root',
     ),
 }
 

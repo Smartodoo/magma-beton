@@ -17,7 +17,7 @@ class TestProfils(TransactionCase):
                 'name': name, 'login': 'test_profil_%s' % name,
                 'email': '%s@example.com' % name, 'notification_type': 'inbox',
                 'groups_id': [(6, 0, [env.ref('beton_profils.group_%s' % name).id])],
-            }) for name in ('commerciale', 'acheteur', 'centraliste')
+            }) for name in ('commerciale', 'acheteur', 'centraliste', 'caissier')
         }
         unit = env.ref('uom.product_uom_unit')
         common = {'uom_id': unit.id, 'uom_po_id': unit.id, 'taxes_id': False,
@@ -38,7 +38,7 @@ class TestProfils(TransactionCase):
             {'name': 'Fournisseur T', 'type_partenaire_beton': 'fournisseur'})
         cls.cashbox = env['beton.cashbox'].create({
             'name': 'Caisse T', 'total_amount': 5000,
-            'responsible_ids': [(6, 0, env.user.ids)]})
+            'responsible_ids': [(6, 0, (env.user | cls.users['caissier']).ids)]})
 
     def as_(self, name, record):
         return record.with_user(self.users[name])
@@ -73,6 +73,74 @@ class TestProfils(TransactionCase):
         picking.move_ids.picked = True
         res = picking.button_validate()
         self.assertEqual(picking.state, 'done', res)
+
+    # ------------------------------------------------------------- Caissier
+
+    def test_caissier_encaisse(self):
+        order = self._so(self.env['sale.order'])
+        order.action_confirm()
+        entry = self.model('caissier', 'beton.caisse.entry').create({
+            'cashbox_id': self.cashbox.id, 'client_id': self.client.id,
+            'sale_order_id': order.id,
+            'amount': 60, 'amount_paid': 60, 'description': 'Test'})
+        entry.action_approve()
+        self.assertEqual(entry.state, 'approuve')
+        self.assertEqual(self.cashbox.total_amount, 5060)
+
+    def test_caissier_versements_client_et_fournisseur(self):
+        for partner, solde in ((self.client, 5010), (self.fournisseur, 5000)):
+            versement = self.model('caissier', 'beton.versement').create({
+                'partner_id': partner.id, 'cashbox_id': self.cashbox.id,
+                'partner_type': partner.type_partenaire_beton, 'montant': 10})
+            versement.action_confirm()
+            self.assertEqual(versement.state, 'confirmed')
+            self.assertEqual(self.cashbox.total_amount, solde)
+
+    def test_caissier_choisit_un_bon(self):
+        sale = self._so(self.env['sale.order'])
+        sale.action_confirm()
+        purchase = self._po(self.env['purchase.order'])
+        purchase.button_confirm()
+        for order in (sale, purchase):
+            found = self.model('caissier', order._name).name_search(order.name)
+            self.assertIn(order.id, [r[0] for r in found])
+        with Form(self.model('caissier', 'beton.caisse.entry')) as form:
+            form.cashbox_id = self.as_('caissier', self.cashbox)
+            form.sale_order_id = self.as_('caissier', sale)
+            form.description = 'Test'
+        self.assertEqual(form.record.client_id, self.client)
+
+    def test_caissier_imprime_un_recu(self):
+        versement = self.model('caissier', 'beton.versement').create({
+            'partner_id': self.client.id, 'cashbox_id': self.cashbox.id, 'montant': 10})
+        versement.action_confirm()
+        report = self.model('caissier', 'ir.actions.report')
+        for name, record in (('beton_caisse.report_beton_versement_template', versement),
+                             ('beton_caisse.report_beton_entry_template', versement.entry_id)):
+            html = report._render_qweb_html(name, record.ids)[0]
+            self.assertIn(record.name, html.decode())
+
+    def test_caissier_contacts(self):
+        partner = self.model('caissier', 'res.partner').create({'name': 'Nouveau client'})
+        partner.phone = '0550 00 00 00'
+        with self.assertRaises(AccessError):
+            partner.unlink()
+
+    def test_caissier_limites(self):
+        order = self._so(self.env['sale.order'])
+        purchase = self._po(self.env['purchase.order'])
+        autre = self.env['beton.cashbox'].create({
+            'name': 'Autre', 'responsible_ids': [(6, 0, self.env.user.ids)]})
+        self.assertFalse(self.model('caissier', 'beton.cashbox').search([('id', '=', autre.id)]))
+        for call in (lambda: self._so(self.model('caissier', 'sale.order')),
+                     lambda: self._po(self.model('caissier', 'purchase.order')),
+                     lambda: self.as_('caissier', order).write({'note': 'x'}),
+                     lambda: self.as_('caissier', purchase).write({'notes': 'x'}),
+                     lambda: self.as_('caissier', self.bom).write({'code': 'x'}),
+                     lambda: self.model('caissier', 'beton.motif.annulation').create({}),
+                     lambda: self.as_('caissier', self.cashbox).unlink()):
+            with self.assertRaises(AccessError):
+                call()
 
     # ---------------------------------------------------------- Commerciale
 
@@ -352,22 +420,291 @@ class TestProfils(TransactionCase):
         with self.assertRaises(AccessError):
             self.model('acheteur', 'beton.caisse.entry').search([])
 
+    def _limite_acheteur(self):
+        autorise = self.env['res.partner'].create(
+            {'name': 'Fournisseur autorisé', 'type_partenaire_beton': 'fournisseur', 'is_company': True})
+        self.users['acheteur'].beton_fournisseur_valide_ids = autorise
+        return autorise
+
+    def test_acheteur_valide_uniquement_ses_fournisseurs(self):
+        autorise = self._limite_acheteur()
+        autre = self.as_('acheteur', self._po(self.env['purchase.order']))
+        ok = self.as_('acheteur', self._po(self.env['purchase.order']))
+        ok.sudo().partner_id = autorise
+        self.assertFalse(autre.beton_peut_valider)
+        self.assertTrue(ok.beton_peut_valider)
+        for call in (autre.button_confirm, autre.button_approve, (autre | ok).button_confirm,
+                     lambda: autre.write({'state': 'purchase'})):
+            with self.assertRaises(UserError):
+                call()
+        self.assertEqual((autre.state, ok.state), ('draft', 'draft'))
+        ok.button_confirm()
+        self.assertEqual(ok.state, 'purchase')
+        # Un achat validé ne peut pas passer ensuite à un autre fournisseur
+        with self.assertRaises(UserError):
+            ok.write({'partner_id': self.fournisseur.id})
+        # Il corrige toujours les autres demandes ; l'administrateur les valide
+        autre.order_line.write({'product_qty': 7})
+        autre.with_user(self.env.ref('base.user_admin')).button_confirm()
+        self.assertEqual(autre.state, 'purchase')
+
+    def test_acheteur_valide_un_contact_du_fournisseur(self):
+        contact = self.env['res.partner'].create(
+            {'name': 'Dépôt', 'parent_id': self._limite_acheteur().id})
+        order = self._po(self.env['purchase.order'])
+        order.partner_id = contact
+        self.as_('acheteur', order).button_confirm()
+        self.assertEqual(order.state, 'purchase')
+
+    def test_acheteur_ne_change_pas_sa_limite(self):
+        self._limite_acheteur()
+        user = self.as_('acheteur', self.users['acheteur'])
+        with self.assertRaises(AccessError):
+            user.write({'beton_fournisseur_valide_ids': [(5,)]})
+
+    def test_bouton_valider_masque_selon_fournisseur(self):
+        arch = etree.fromstring(self.model('acheteur', 'purchase.order').get_view(view_type='form')['arch'])
+        buttons = [b for b in arch.iter('button') if b.get('name') in ('button_confirm', 'button_approve')]
+        self.assertEqual(len(buttons), 2)  # « Approuver » est réservé aux responsables
+        for button in buttons:
+            self.assertIn('not beton_peut_valider', button.get('invisible'))
+
     # ---------------------------------------------------------- Centraliste
 
-    def test_centraliste_lecture_seule(self):
+    def _refuse(self, *calls):
+        for call in calls:
+            with self.assertRaises(UserError):
+                call()
+
+    def test_centraliste_limites(self):
         mo = self._mo(self.env['mrp.production'])
         as_cen = self.as_('centraliste', mo)
         self.assertEqual(as_cen.client_id.name, 'Client T')
-        for call in (lambda: as_cen.write({'objectif': 9}), as_cen.action_confirm,
-                     as_cen.unlink,
-                     lambda: self.as_('centraliste', self.client).write({'phone': '1'}),
-                     lambda: self.model('centraliste', 'res.partner').create({'name': 'x'}),
-                     lambda: self.model('centraliste', 'beton.formule').create({}),
-                     lambda: self.model('centraliste', 'beton.transport.ligne').create(
-                         {'production_id': mo.id}),
-                     lambda: self.model('centraliste', 'beton.objectif.wizard').create({})):
-            with self.assertRaises(AccessError):
-                call()
+        self._refuse(
+            as_cen.action_creer_vente,
+            lambda: self.as_('centraliste', self.bom).write({'product_qty': 2}),
+            lambda: self.as_('centraliste', self.client).write({'phone': '1'}),
+            lambda: self.model('centraliste', 'res.partner').create({'name': 'x'}),
+            lambda: self.model('centraliste', 'beton.formule').create({}),
+            lambda: self.model('centraliste', 'beton.objectif.wizard').create({}))
+        self.assertEqual(mo.state, 'draft')
+
+    def _modifie_programme(self, mo):
+        camion = self.env['fleet.vehicle'].create({
+            'model_id': self.env['fleet.vehicle.model'].create({
+                'name': 'M', 'brand_id': self.env['fleet.vehicle.model.brand'].create(
+                    {'name': 'B'}).id}).id})
+        with Form(self.as_('centraliste', mo)) as form:
+            form.objectif = 9
+            form.chantier = 'Chantier modifié'
+            form.date_start = '2027-01-15 08:00:00'
+            with form.transport_ligne_ids.new() as line:
+                line.vehicle_id = camion
+                line.quantite = 4
+        self.assertEqual((mo.objectif, mo.chantier), (9, 'Chantier modifié'))
+        self.assertEqual(mo.transport_ligne_ids.vehicle_id, camion)
+        self.assertEqual(mo.write_uid, self.users['centraliste'])
+
+    def test_centraliste_modifie_brouillon(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        self._modifie_programme(mo)
+        with Form(self.as_('centraliste', mo)) as form:
+            form.product_qty = 6
+        self.assertEqual(mo.product_qty, 6)
+        self.assertEqual(mo.move_raw_ids.product_uom_qty, 12)
+
+    def test_centraliste_modifie_confirme_puis_produit(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        mo.action_confirm()
+        self._modifie_programme(mo)
+        wizard = Form(self.model('centraliste', 'change.production.qty').with_context(
+            active_model='mrp.production', active_id=mo.id))
+        wizard.product_qty = 6
+        wizard.save().change_prod_qty()
+        self.assertEqual(mo.product_qty, 6)
+        self.assertEqual(mo.move_raw_ids.product_uom_qty, 12)
+        self.assertEqual(mo.state, 'confirmed')
+        self.as_('centraliste', mo).button_mark_done()
+        self.assertEqual(mo.qty_produced, 6)
+        self.assertEqual(self.matiere.qty_available, 988)
+
+    def test_centraliste_modifie_composants(self):
+        unit = self.env.ref('uom.product_uom_unit')
+        autre = self.env['product.product'].create({
+            'name': 'Adjuvant test', 'detailed_type': 'product',
+            'uom_id': unit.id, 'uom_po_id': unit.id})
+        self.env['stock.quant']._update_available_quantity(autre, self.stock_loc, 100)
+        for confirme in (False, True):
+            with self.subTest(confirme=confirme):
+                mo = self._mo(self.model('commerciale', 'mrp.production'))
+                if confirme:
+                    mo.action_confirm()
+                as_cen = self.as_('centraliste', mo)
+                with Form(as_cen) as form:
+                    with form.move_raw_ids.new() as move:
+                        move.product_id = autre
+                        move.product_uom_qty = 3
+                self.assertEqual(
+                    mo.move_raw_ids.filtered(lambda m: m.product_id == autre).product_uom_qty, 3)
+                if not confirme:
+                    with Form(as_cen) as form:
+                        form.move_raw_ids.remove(1)
+                    self.assertEqual(mo.move_raw_ids.product_id, self.matiere)
+                else:
+                    move = as_cen.move_raw_ids.filtered(lambda m: m.product_id == autre)
+                    with Form(as_cen) as form:
+                        with form.move_raw_ids.edit(as_cen.move_raw_ids.ids.index(move.id)) as line:
+                            line.quantity = 2
+                    self.assertEqual(move.quantity, 2)
+
+    def test_centraliste_programme_complet(self):
+        """Du brouillon à la production, puis la commerciale vend."""
+        mo = self._mo(self.model('centraliste', 'mrp.production'))
+        self.assertEqual(mo.create_uid, self.users['centraliste'])
+        mo.write({'transport_ligne_ids': [(0, 0, {'quantite': 4})]})
+        mo.action_confirm()
+        self.assertEqual(mo.state, 'confirmed')
+        mo.button_mark_done()
+        self.assertEqual(mo.state, 'done')
+        self.assertEqual(self.matiere.qty_available, 992)
+        mo.write({'heure_fin': 10, 'chantier': 'Après production'})
+        self.as_('commerciale', mo).action_creer_confirmer_vente()
+        self.assertEqual(self.env['sale.order'].search(
+            [('production_beton_id', '=', mo.id)]).state, 'sale')
+
+    def test_centraliste_annule_remet_en_brouillon_supprime(self):
+        # y compris un programme créé par la commerciale
+        for auteur in ('centraliste', 'commerciale'):
+            with self.subTest(auteur=auteur):
+                mo = self.as_('centraliste', self._mo(self.model(auteur, 'mrp.production')))
+                mo.action_confirm()
+                action = mo.action_ouvrir_annulation()
+                wizard = Form(self.model('centraliste', action['res_model']).with_context(
+                    **action['context']))
+                wizard.motif = 'Pluie'
+                wizard.save().action_confirmer_annulation()
+                self.assertEqual(mo.state, 'cancel')
+                self.assertTrue(self.env['beton.motif.annulation'].search(
+                    [('production_id', '=', mo.id)]))
+                mo.action_reset_to_draft()
+                self.assertEqual(mo.state, 'draft')
+                mo.action_confirm()
+                self.assertEqual(mo.state, 'confirmed')
+                mo.action_cancel()
+                copie = mo.copy()
+                copie.unlink()
+                self.assertFalse(copie.exists())
+
+    def test_centraliste_annule_programme_avec_vente(self):
+        mo = self._mo(self.model('commerciale', 'mrp.production'))
+        mo.transport_ligne_ids = [(0, 0, {'quantite': 4})]
+        mo.action_confirm()
+        mo.action_creer_vente()
+        vente = self.env['sale.order'].search([('production_beton_id', '=', mo.id)])
+        action = self.model('centraliste', 'beton.annulation.wizard').create(
+            {'production_id': mo.id, 'motif': 'Pluie'}).action_confirmer_annulation()
+        self.assertEqual(action['type'], 'ir.actions.act_window_close')
+        self.assertEqual((mo.state, vente.state), ('cancel', 'draft'))
+        self.assertFalse(vente.order_line)
+        motif = self.env['beton.motif.annulation'].search([('production_id', '=', mo.id)])
+        self.assertEqual(motif.user_id, self.users['centraliste'])
+        with self.assertRaises(AccessError):
+            self.as_('centraliste', vente).read(['name'])
+
+    def test_centraliste_plafond_credit_respecte(self):
+        self.client.plafond_credit = 10
+        mo = self._mo(self.model('centraliste', 'mrp.production'))
+        with self.assertRaises(UserError):
+            mo.action_confirm()
+        self.assertEqual(mo.state, 'draft')
+
+    def test_centraliste_ne_touche_pas_aux_autres_mouvements(self):
+        achat = self._po(self.env['purchase.order'])
+        achat.button_confirm()
+        reception = achat.picking_ids.move_ids
+        mo = self._mo(self.env['mrp.production'])
+        mo.action_confirm()
+        composant = self.as_('centraliste', mo.move_raw_ids)
+        vals = {'name': 'x', 'product_id': self.matiere.id, 'product_uom_qty': 1,
+                'location_id': self.stock_loc.id, 'location_dest_id': self.stock_loc.id}
+        self._refuse(
+            lambda: self.as_('centraliste', reception).write({'product_uom_qty': 1}),
+            lambda: self.as_('centraliste', reception).unlink(),
+            lambda: self.as_('centraliste', reception).write(
+                {'raw_material_production_id': mo.id}),
+            lambda: self.as_('centraliste', mo).write(
+                {'move_raw_ids': [(1, reception.id, {'product_uom_qty': 1})]}),
+            lambda: composant.write({'raw_material_production_id': False}),
+            lambda: self.model('centraliste', 'stock.move').create(vals),
+            lambda: self.model('centraliste', 'stock.move.line').create({
+                'product_id': self.matiere.id, 'quantity': 1, 'location_id': self.stock_loc.id,
+                'company_id': self.env.company.id, 'location_dest_id': self.stock_loc.id}))
+        self.assertEqual(reception.product_uom_qty, 5)
+
+    def test_centraliste_cree_bon_achat_seulement(self):
+        form = Form(self.model('centraliste', 'purchase.order'))
+        form.partner_id = self.fournisseur
+        with form.order_line.new() as line:
+            line.product_id = self.matiere
+            line.product_qty = 5
+        order = form.save()
+        self.assertEqual(order.state, 'draft')
+        self.assertEqual(order.amount_untaxed, 50)
+        self.assertEqual(order.create_uid, self.users['centraliste'])
+        self._refuse(
+            order.button_confirm, order.button_approve, order.button_cancel, order.unlink,
+            lambda: order.write({'notes': 'x'}),
+            lambda: order.order_line.write({'product_qty': 1}),
+            order.order_line.unlink,
+            order.action_create_invoice,
+            lambda: self.model('centraliste', 'purchase.order').create(
+                {'partner_id': self.fournisseur.id, 'state': 'purchase'}))
+        # L'acheteur reprend ensuite la demande
+        self.as_('acheteur', order).button_confirm()
+        self.assertEqual(order.state, 'purchase')
+
+    def test_centraliste_ne_voit_pas_la_comptabilite(self):
+        facture = self.env['account.move'].create({
+            'move_type': 'out_invoice', 'partner_id': self.client.id,
+            'invoice_line_ids': [(0, 0, {'product_id': self.beton.id, 'price_unit': 20})]})
+        lignes = self.model('centraliste', 'account.move.line')
+        self.assertFalse(lignes.search([('move_id', '=', facture.id)]))
+        self._refuse(lambda: self.as_('centraliste', facture).read(['name']),
+                     lambda: self.as_('centraliste', facture.line_ids).write({'name': 'x'}))
+
+    def test_centraliste_voit_seulement_ses_achats(self):
+        sien = self._po(self.model('centraliste', 'purchase.order'))
+        autre = self._po(self.model('commerciale', 'purchase.order'))
+        # Une ligne ajoutée par l'acheteur sur son bon reste visible pour lui
+        self.as_('acheteur', sien).write({'order_line': [(0, 0, {
+            'product_id': self.beton.id, 'product_qty': 1, 'price_unit': 5})]})
+        self.as_('acheteur', sien).button_confirm()
+        ids = [sien.id, autre.id]
+        achats, lignes = (self.model('centraliste', m) for m in ('purchase.order', 'purchase.order.line'))
+        self.assertEqual(achats.search([('id', 'in', ids)]), sien)
+        self.assertEqual(lignes.search([('order_id', 'in', ids)]).order_id, sien)
+        self.assertEqual(len(self.as_('centraliste', sien).order_line), 2)
+        self.assertEqual(self.as_('centraliste', sien).state, 'purchase')
+        self._refuse(lambda: self.as_('centraliste', autre).read(['name']),
+                     lambda: self.as_('centraliste', autre.order_line).read(['price_unit']))
+        for name in ('commerciale', 'acheteur', 'caissier'):
+            self.assertEqual(self.model(name, 'purchase.order').search_count([('id', 'in', ids)]), 2, name)
+
+    def test_centraliste_aussi_acheteur_voit_tout(self):
+        self.users['centraliste'].groups_id += self.env.ref('beton_profils.group_acheteur')
+        autre = self._po(self.env['purchase.order'])
+        self.assertEqual(self.as_('centraliste', autre).order_line.price_unit, 10)
+
+    def test_centraliste_najoute_rien_a_un_bon_enregistre(self):
+        order = self._po(self.model('centraliste', 'purchase.order'))
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE purchase_order SET create_date = create_date - interval "
+                            "'1 minute' WHERE id = %s", [order.id])
+        order.invalidate_recordset()
+        self._refuse(lambda: self.model('centraliste', 'purchase.order.line').create({
+            'order_id': order.id, 'product_id': self.matiere.id,
+            'product_qty': 1, 'price_unit': 10}))
+        self.assertEqual(len(order.order_line), 1)
 
     def test_centraliste_produit_puis_commerciale_continue(self):
         mo = self._mo(self.model('commerciale', 'mrp.production'))
@@ -445,11 +782,19 @@ class TestProfils(TransactionCase):
                 ['beton_base.beton_menu_fabrication', 'sale.sale_menu_root',
                  'beton_caisse.menu_beton_caisse_root', 'beton_base.beton_menu_rapports']),
             'centraliste': (
-                ['beton_base.beton_menu_fabrication', 'beton_base.beton_menu_clients'],
+                ['beton_base.beton_menu_fabrication', 'beton_base.beton_menu_clients',
+                 'beton_base.beton_menu_achats'],
                 ['beton_base.beton_menu_fournisseurs', 'beton_base.beton_menu_ventes',
                  'beton_base.beton_menu_formules', 'contacts.menu_contacts',
                  'purchase.menu_purchase_root', 'stock.menu_stock_root']),
         }
+        expected['caissier'] = (
+            ['beton_caisse.menu_beton_cashbox', 'beton_caisse.menu_beton_caisse_entry',
+             'beton_caisse.menu_beton_caisse_expense_purchase', 'beton_caisse.menu_beton_versement',
+             'contacts.res_partner_menu_contacts'],
+            ['beton_base.beton_menu_fabrication', 'beton_base.beton_menu_ventes',
+             'beton_base.beton_menu_dashboard', 'sale.sale_menu_root',
+             'purchase.menu_purchase_root', 'stock.menu_stock_root'])
         for name, (shown, hidden) in expected.items():
             for xmlid in shown:
                 self.assertIn(ref(xmlid), visible[name], '%s doit voir %s' % (name, xmlid))
@@ -472,8 +817,22 @@ class TestProfils(TransactionCase):
         self.assertLessEqual({'action_confirm', 'action_creer_confirmer_vente'}, commerciale)
         self.assertIn('button_mark_done', self._buttons('centraliste', 'mrp.production'))
         self.assertNotIn('action_creer_vente', self._buttons('centraliste', 'mrp.production'))
-        self.assertNotIn('action_ouvrir_annulation', self._buttons('centraliste', 'mrp.production'))
-        self.assertNotIn('action_confirm', self._buttons('centraliste', 'mrp.production'))
+        self.assertLessEqual({'action_confirm', 'action_ouvrir_annulation', 'action_reset_to_draft'},
+                             self._buttons('centraliste', 'mrp.production'))
+        self.assertFalse({'action_creer_confirmer_vente', 'button_scrap', 'button_unbuild'}
+                         & self._buttons('centraliste', 'mrp.production'))
+        self.assertIn(str(self.env.ref('mrp.action_change_production_qty').id),
+                      self._buttons('centraliste', 'mrp.production'))
+        self.assertFalse({'button_confirm', 'button_cancel', 'action_create_invoice',
+                          'action_register_beton_payment'}
+                         & self._buttons('centraliste', 'purchase.order'))
+
+    def test_centraliste_ecrans_modifiables(self):
+        def flags(model):
+            arch = etree.fromstring(self.model('centraliste', model).get_view(view_type='form')['arch'])
+            return [arch.get(k, '1').lower() in ('1', 'true') for k in ('create', 'edit', 'delete')]
+        self.assertEqual(flags('mrp.production'), [True, True, True])
+        self.assertEqual(flags('purchase.order'), [True, False, False])
 
     def _spec(self, model, node):
         """Même spécification de lecture que le client web."""

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_users_form_fournisseurs" model="ir.ui.view">
+        <field name="name">res.users.form.beton.profils</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='access_rights']" position="inside">
+                <group string="Validation des achats">
+                    <field name="beton_fournisseur_valide_ids" widget="many2many_tags"
+                           options="{'no_create': True}" placeholder="Tous les fournisseurs"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Boutons de validation masqués pour un fournisseur non autorisé -->
+    <record id="view_purchase_order_form_validation" model="ir.ui.view">
+        <field name="name">purchase.order.form.beton.validation</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="before">
+                <field name="beton_peut_valider" invisible="1"/>
+            </xpath>
+            <xpath expr="//button[@id='bid_confirm']" position="attributes">
+                <attribute name="invisible">state != 'sent' or not beton_peut_valider</attribute>
+            </xpath>
+            <xpath expr="//button[@id='draft_confirm']" position="attributes">
+                <attribute name="invisible">state != 'draft' or not beton_peut_valider</attribute>
+            </xpath>
+            <xpath expr="//button[@name='button_approve']" position="attributes">
+                <attribute name="invisible">state != 'to approve' or not beton_peut_valider</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -21,12 +21,16 @@ INTERDITS = {
         'res.partner': ALL,
     },
     'centraliste': {
-        'mrp.production': ALL,
         'mrp.bom': ALL,
+        'purchase.order': (W, U),
+        'purchase.order.line': (W, U),
         'res.partner': ALL,
     },
+    'caissier': {
+        'res.partner': (U,),
+    },
 }
-# Modèles béton nécessaires au travail de la commerciale
+# Modèles béton nécessaires au travail de chaque profil
 BETON_AUTORISES = {
     'commerciale': {
         'beton.transport.ligne',      # camions du programme
@@ -34,6 +38,25 @@ BETON_AUTORISES = {
         'beton.motif.annulation',
         'beton.register.payment.wizard',  # paiement d'une vente ou d'un achat
         'beton.bon.sortie',           # créé à la confirmation d'une vente
+    },
+    'centraliste': {
+        'beton.transport.ligne',      # camions du programme
+        'beton.annulation.wizard',    # annulation d'un programme
+        'beton.motif.annulation',
+    },
+    # Toute la caisse, dans les limites du groupe « Caissier » de beton_caisse
+    'caissier': {
+        'beton.cashbox',
+        'beton.caisse.entry',
+        'beton.caisse.expense',
+        'beton.caisse.transfer',
+        'beton.cashbox.recharge',
+        'beton.caisse.globale',
+        'beton.versement',
+        'beton.cashbox.recharge.wizard',
+        'beton.date.filter.wizard',
+        'beton.globale.print.wizard',
+        'beton.register.payment.wizard',
     },
 }
 

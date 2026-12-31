@@ -52,6 +52,45 @@ class FleetVehicle(models.Model):
             self.numero_permis = employee.numero_permis
             self.date_expiration_permis = employee.date_expiration_permis
 
+    def _beton_chauffeur(self):
+        """Fiche employé du conducteur saisi dans le parc auto."""
+        self.ensure_one()
+        Employee = self.env['hr.employee']
+        driver = self.sudo().driver_id
+        if not driver:
+            return Employee
+        employees = Employee.sudo().search([
+            '|', ('work_contact_id', '=', driver.id), ('user_id.partner_id', '=', driver.id)])
+        chauffeur = employees.filtered(lambda e: e.role_employe == 'chauffeur') or employees
+        return Employee.browse(chauffeur[:1].id)
+
+    def _beton_creer_chauffeur(self):
+        """Le parc auto enregistre le conducteur comme contact, alors que le transport
+        et les livraisons utilisent une fiche employé : la créer si elle manque."""
+        for vehicle in self:
+            if not vehicle.driver_id or vehicle._beton_chauffeur():
+                continue
+            employee = self.env['hr.employee'].sudo().create({
+                'name': vehicle.driver_id.name,
+                'role_employe': 'chauffeur',
+                'work_contact_id': vehicle.driver_id.id,
+                'company_id': (vehicle.company_id or self.env.company).id,
+            })
+            if 'driver_employee_id' in vehicle._fields:  # module hr_fleet
+                vehicle.sudo().driver_employee_id = employee
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        vehicles = super().create(vals_list)
+        vehicles._beton_creer_chauffeur()
+        return vehicles
+
+    def write(self, vals):
+        res = super().write(vals)
+        if vals.get('driver_id'):
+            self._beton_creer_chauffeur()
+        return res
+
 
 class FleetVehicleLogContract(models.Model):
     _inherit = 'fleet.vehicle.log.contract'

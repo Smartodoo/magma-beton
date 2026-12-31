@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import float_compare
 
 _logger = logging.getLogger(__name__)
 
@@ -393,3 +394,32 @@ class BetonTransportLigne(models.Model):
     heure_depart = fields.Datetime(string="Heure départ centrale")
     heure_arrivee = fields.Datetime(string="Heure arrivée chantier")
     temps_attente = fields.Float(string="Temps d'attente (min)")
+
+    @api.onchange('vehicle_id')
+    def _onchange_vehicle_chauffeur(self):
+        """Propose le chauffeur du camion (parc auto) ; il reste modifiable."""
+        if self.vehicle_id:
+            self.chauffeur_id = self.vehicle_id._beton_chauffeur()
+
+    def _capacite_depassee(self):
+        """Message si la quantité dépasse la capacité du camion (0 = non renseignée)."""
+        self.ensure_one()
+        capacite = self.vehicle_id.capacite_m3
+        if capacite <= 0 or float_compare(self.quantite, capacite, precision_digits=2) <= 0:
+            return False
+        return _(
+            "La quantité (%(qte)g m³) dépasse la capacité du camion %(camion)s (%(cap)g m³).",
+            qte=self.quantite, camion=self.vehicle_id.display_name, cap=capacite)
+
+    @api.onchange('vehicle_id', 'quantite')
+    def _onchange_capacite_camion(self):
+        message = self._capacite_depassee()
+        if message:
+            return {'warning': {'title': _("Capacité du camion dépassée"), 'message': message}}
+
+    @api.constrains('vehicle_id', 'quantite')
+    def _check_capacite_camion(self):
+        for ligne in self:
+            message = ligne._capacite_depassee()
+            if message:
+                raise ValidationError(message)

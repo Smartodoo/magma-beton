@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="paperformat_bon_versement" model="report.paperformat">
+        <field name="name">Bon de versement (A5 paysage)</field>
+        <field name="format">A5</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">7</field>
+        <field name="margin_bottom">6</field>
+        <field name="margin_left">9</field>
+        <field name="margin_right">9</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_bon_versement" model="ir.actions.report">
+        <field name="name">Bon de versement</field>
+        <field name="model">sale.order</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">beton_base.report_bon_versement</field>
+        <field name="report_file">beton_base.report_bon_versement</field>
+        <field name="print_report_name">'Bon de versement - %s' % object.name</field>
+        <field name="paperformat_id" ref="paperformat_bon_versement"/>
+        <field name="binding_model_id" ref="sale.model_sale_order"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_bon_versement">
+        <t t-call="web.basic_layout">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="societe" t-value="doc.company_id"/>
+                <t t-set="v" t-value="doc._bon_versement_valeurs()"/>
+                <t t-set="argent" t-value="{'widget': 'monetary', 'display_currency': doc.currency_id}"/>
+                <div class="page" t-attf-style="position:relative; font-family:Arial, sans-serif; font-size:15px; color:#111; {{'' if doc_last else 'page-break-after:always;'}}">
+                    <!-- Logo en filigrane -->
+                    <t t-set="filigrane" t-value="doc._bon_versement_filigrane()"/>
+                    <div t-if="filigrane" style="position:absolute; top:130px; left:0; width:100%; text-align:center;">
+                        <img t-att-src="image_data_uri(filigrane)" style="height:350px;"/>
+                    </div>
+                    <div style="position:relative;">
+                        <!-- En-tête société -->
+                        <table class="table-borderless" style="width:100%;">
+                            <tr>
+                                <td style="width:21%; vertical-align:middle;">
+                                    <img t-if="societe.logo" t-att-src="image_data_uri(societe.logo)" style="max-height:95px; max-width:150px;"/>
+                                </td>
+                                <td style="text-align:center; vertical-align:middle; line-height:1.35;">
+                                    <div style="font-size:17px; font-weight:bold;" t-esc="societe.name"/>
+                                    <div style="font-size:13px; font-weight:bold;">
+                                        <t t-esc="' '.join(filter(None, [societe.street, societe.street2, societe.city]))"/>
+                                        <br/>
+                                        <t t-if="societe.phone">Tél : <t t-esc="societe.phone"/></t>
+                                        <t t-if="societe.email"> E-mail : <t t-esc="societe.email"/></t>
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- Titre, date et numéro -->
+                        <table class="table-borderless" style="width:100%; margin-top:10px;">
+                            <tr>
+                                <td style="width:30%;"/>
+                                <td style="width:40%; text-align:center;">
+                                    <span style="display:inline-block; background:#111; color:#fff; font-size:21px; font-weight:bold; padding:4px 22px;">Bon de versement</span>
+                                </td>
+                                <td style="width:30%; text-align:right; font-weight:bold;">
+                                    Le <span t-field="doc.date_order" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <table class="table-borderless" style="width:100%; margin-top:10px; font-weight:bold; line-height:1.75;">
+                            <tr>
+                                <td>Client : <span t-esc="doc.partner_id.commercial_partner_id.name"/></td>
+                                <td style="width:30%; text-align:right; font-size:19px;">N° <span t-esc="doc.name"/></td>
+                            </tr>
+                            <tr>
+                                <td colspan="2">Chantier : <span t-esc="v['chantier'] or '.' * 50"/></td>
+                            </tr>
+                            <tr>
+                                <td colspan="2">Date du coulage :
+                                    <span t-if="v['date_coulage']" t-esc="v['date_coulage']" t-options="{'widget': 'datetime', 'format': 'dd/MM/yyyy'}"/>
+                                    <span t-else="">........................................</span>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- Béton -->
+                        <table style="width:100%; margin-top:10px; border-collapse:collapse;">
+                            <thead>
+                                <tr style="text-align:center; font-weight:bold;">
+                                    <t t-set="th" t-value="'border:1px solid #111; background-color:#bfbfbf; padding:7px 6px; vertical-align:middle;'"/>
+                                    <td t-attf-style="{{th}} width:21%;">Quantité de béton commandé</td>
+                                    <td t-att-style="th">Type de béton</td>
+                                    <td t-attf-style="{{th}} width:21%;">Prix Unitaire</td>
+                                    <td t-attf-style="{{th}} width:24%;">Montant</td>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-set="td" t-value="'border:1px solid #111; padding:9px 8px;'"/>
+                                <tr t-foreach="v['lignes']" t-as="ligne" style="page-break-inside:avoid;">
+                                    <td t-attf-style="{{td}} text-align:center;">
+                                        <span t-field="ligne.product_uom_qty"/> <span t-field="ligne.product_uom"/>
+                                    </td>
+                                    <td t-attf-style="{{td}} text-align:center;" t-esc="ligne.product_id.name"/>
+                                    <td t-attf-style="{{td}} text-align:right;"><span t-esc="ligne.price_reduce_taxexcl" t-options="argent"/></td>
+                                    <td t-attf-style="{{td}} text-align:right;"><span t-esc="ligne.price_subtotal" t-options="argent"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <!-- Pompe et total -->
+                        <table class="table-borderless" style="width:100%; margin-top:14px; font-weight:bold; line-height:1.8; page-break-inside:avoid;">
+                            <tr>
+                                <td>Location Pompe :
+                                    <span t-if="v['pompes']" style="font-weight:normal;" t-esc="', '.join(v['pompes'].mapped('product_id.name'))"/>
+                                </td>
+                                <td style="width:24%; text-align:right; padding-right:8px;">
+                                    <span t-if="v['pompes']" t-esc="v['montant_pompe']" t-options="argent"/>
+                                    <t t-else="">—</t>
+                                </td>
+                            </tr>
+                            <tr t-if="doc.amount_tax">
+                                <td>TVA :</td>
+                                <td style="text-align:right; padding-right:8px;"><span t-field="doc.amount_tax"/></td>
+                            </tr>
+                            <tr style="font-size:18px;">
+                                <td>Montant Total<t t-if="doc.amount_tax"> TTC</t> :</td>
+                                <td style="text-align:right; padding-right:8px;"><span t-field="doc.amount_total"/></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

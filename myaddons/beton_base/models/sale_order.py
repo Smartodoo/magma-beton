@@ -1,3 +1,8 @@
+import base64
+import io
+
+from PIL import Image, ImageOps
+
 from odoo import api, fields, models
 
 
@@ -117,3 +122,34 @@ class SaleOrder(models.Model):
             })
             new_picking.action_confirm()
             new_picking.action_assign()
+
+    def _bon_versement_valeurs(self):
+        """Contenu du « Bon de versement » : béton dans le tableau, services
+        (pompe) à part. sudo : le vendeur n'a pas toujours accès au programme."""
+        self.ensure_one()
+        programme = self.sudo().production_beton_id
+        lignes = self.order_line.filtered(lambda l: not l.display_type)
+        pompes = lignes.filtered(lambda l: l.product_id.type == 'service')
+        return {
+            'chantier': self.chantier or programme.chantier or '',
+            'date_coulage': programme.date_coulage_prevue or self.commitment_date,
+            'lignes': lignes - pompes,
+            'pompes': pompes,
+            'montant_pompe': sum(pompes.mapped('price_subtotal')),
+        }
+
+    def _bon_versement_filigrane(self):
+        """Logo de la société en gris très clair. L'image est éclaircie ici, car
+        wkhtmltopdf ignore l'opacité CSS des images."""
+        self.ensure_one()
+        logo = self.company_id.logo
+        if not logo:
+            return False
+        image = Image.open(io.BytesIO(base64.b64decode(logo))).convert('RGBA')
+        image.thumbnail((700, 700))
+        fond = Image.new('RGBA', image.size, 'white')
+        gris = ImageOps.grayscale(Image.alpha_composite(fond, image).convert('RGB'))
+        clair = gris.point(lambda p: 255 if p > 235 else 255 - (255 - p) * 15 // 100)
+        sortie = io.BytesIO()
+        clair.save(sortie, 'PNG')
+        return base64.b64encode(sortie.getvalue())

@@ -26,5 +26,9 @@ class TestRapportVente(TransactionCase):
                     self.assertNotIn('Coût', text)
                     self.assertNotIn('1234.56', text)
                     self.assertEqual(text.count('Beton T'), 1)
-                    self.assertIn('Chantier', text)
-                    self.assertIn('Arrêté le montant', text)
+                    if report == 'sale.report_saleorder_pro_forma':
+                        # Modèle de facture du client (voir test_facture_modele)
+                        self.assertIn('Arrêtée la présente facture proforma', text)
+                    else:
+                        self.assertIn('Chantier', text)
+                        self.assertIn('Arrêté le montant', text)

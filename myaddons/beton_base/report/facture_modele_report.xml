@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Modèle fourni par le client : facture, avoir et facture proforma.
+         wkhtmltopdf ne connaît ni flex ni grid : mise en page par tableaux. -->
+    <template id="facture_modele">
+        <t t-set="societe" t-value="v['societe']"/>
+        <t t-set="siege" t-value="societe._beton_facture_siege()"/>
+        <div class="article" t-att-data-oe-model="doc._name" t-att-data-oe-id="doc.id" t-att-data-oe-lang="doc.env.context.get('lang')"
+             style="font-family:'Facture','Open_Sans',Arial,sans-serif; font-size:16px; line-height:1.35; color:#14181f;">
+            <!-- Odoo ne déclare que le style normal de cette police -->
+            <style>
+                @font-face { font-family: 'Facture'; font-weight: 400; font-style: normal; src: url('/web/static/fonts/google/Open_Sans/Open_Sans-Regular.ttf') format('truetype'); }
+                @font-face { font-family: 'Facture'; font-weight: 700; font-style: normal; src: url('/web/static/fonts/google/Open_Sans/Open_Sans-Bold.ttf') format('truetype'); }
+                @font-face { font-family: 'Facture'; font-weight: 400; font-style: italic; src: url('/web/static/fonts/google/Open_Sans/Open_Sans-Italic.ttf') format('truetype'); }
+                @font-face { font-family: 'Facture'; font-weight: 700; font-style: italic; src: url('/web/static/fonts/google/Open_Sans/Open_Sans-BoldItalic.ttf') format('truetype'); }
+            </style>
+            <div class="page">
+                <!-- En-tête -->
+                <table class="table-borderless" style="width:100%;">
+                    <tr>
+                        <td style="width:165px; vertical-align:middle;">
+                            <img t-if="societe.logo" t-att-src="image_data_uri(societe.logo)" style="max-height:135px; max-width:150px;"/>
+                        </td>
+                        <td style="vertical-align:middle;">
+                            <div style="border-left:4px solid #0d2350; padding:4px 0 10px 20px; color:#0d2350;">
+                                <div style="font-size:43px; font-weight:700; line-height:1.15;" t-esc="societe.beton_facture_nom or societe.name"/>
+                                <div style="font-size:23px; margin-bottom:12px;" t-esc="societe.beton_facture_activite"/>
+                                <div style="height:2px; background:#0d2350;"/>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+                <table class="table-borderless" style="margin:4px 0 6px 12px; font-size:15px;">
+                    <tr>
+                        <td style="width:42px; vertical-align:middle; padding:2px 0;"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M12 1a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg></td>
+                        <td style="vertical-align:middle; padding:2px 0;"><span style="white-space:pre-line;">Siège Social : <t t-esc="siege"/></span></td>
+                    </tr>
+                    <tr>
+                        <td style="width:42px; vertical-align:middle; padding:2px 0;"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></td>
+                        <td style="vertical-align:middle; padding:2px 0;">Tél. : <t t-esc="societe.phone"/></td>
+                    </tr>
+                    <tr>
+                        <td style="width:42px; vertical-align:middle; padding:2px 0;"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M1 5h22L12 13.5zM1 7.5V20h22V7.5L12 16z"/></svg></td>
+                        <td style="vertical-align:middle; padding:2px 0;">Email : <t t-esc="societe.email"/></td>
+                    </tr>
+                </table>
+                <div style="border-top:4px solid #0d2350;"/>
+
+                <!-- Titre, numéro et date -->
+                <table class="table-borderless" style="width:100%; margin-top:14px;">
+                    <tr>
+                        <td style="width:29%; vertical-align:top; padding-top:38px;"><div style="border-top:2px solid #0d2350;"/></td>
+                        <td style="width:42%; padding:0 9px;">
+                            <div style="background:#0d2350; color:#fff; border-radius:9px; text-align:center; padding:4px 6px 9px;">
+                                <div t-attf-style="font-family:'Times New Roman',serif; font-weight:700; line-height:1.1; font-size:{{48 if len(v['titre']) &lt; 10 else 39}}px;" t-esc="v['titre']"/>
+                                <div style="font-size:21px; line-height:1.2;">N° <t t-esc="v['numero']"/></div>
+                            </div>
+                        </td>
+                        <td style="width:29%; vertical-align:top; padding-top:38px;">
+                            <div style="border-top:2px solid #0d2350;"/>
+                            <div style="text-align:right; margin-top:12px; white-space:nowrap;">
+                                <span style="display:inline-block; vertical-align:middle; margin-right:8px;"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M6 1h2v3h8V1h2v3h4v19H2V4h4zM4 9v12h16V9zM6 11h3v3H6zM10.5 11h3v3h-3zM15 11h3v3h-3zM6 16h3v3H6zM10.5 16h3v3h-3zM15 16h3v3h-3z"/></svg></span>
+                                <span style="vertical-align:middle;">Date : <t t-if="v['date']" t-esc="v['date']" t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"/></span>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+
+                <!-- Client -->
+                <div style="position:relative; margin-top:32px; border:1.5px solid #0d2350; border-radius:9px; padding:20px 26px 9px;">
+                    <div style="position:absolute; top:-20px; left:8px; background:#0d2350; color:#fff; font-weight:700; font-size:18px; border-radius:9px; padding:4px 32px 5px 20px;">Désignation du client :</div>
+                    <div style="font-weight:700;" t-esc="v['client']"/>
+                    <div><b style="font-weight:700;">Adresse :</b> <t t-esc="v['adresse']"/></div>
+                    <div t-foreach="v['fiscal']" t-as="mention"><b style="font-weight:700;"><t t-esc="mention[0]"/> :</b> <t t-esc="mention[1]"/></div>
+                </div>
+
+                <!-- Lignes -->
+                <t t-set="th" t-value="'background-color:#0d2350; color:#fff; border:1px solid #0d2350; text-align:center; vertical-align:middle; padding:6px 4px; line-height:1.15;'"/>
+                <t t-set="td" t-value="'border:1px solid #0d2350; padding:6px 13px; vertical-align:top;'"/>
+                <table style="width:100%; margin-top:16px; border-collapse:collapse; border:2px solid #0d2350;">
+                    <thead style="display:table-header-group;">
+                        <tr style="font-weight:700;">
+                            <td t-att-style="th">Désignation</td>
+                            <td t-attf-style="{{th}} width:15%; border-left-color:#fff;">Quantité<div t-if="v['unite']" style="font-size:13px;">(<t t-esc="v['unite']"/>)</div></td>
+                            <td t-attf-style="{{th}} width:17%; border-left-color:#fff;">PU HT<div style="font-size:13px;">(<t t-esc="v['devise']"/>)</div></td>
+                            <td t-attf-style="{{th}} width:17%; border-left-color:#fff;">Montant HT<div style="font-size:13px;">(<t t-esc="v['devise']"/>)</div></td>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <t t-foreach="v['lignes']" t-as="ligne">
+                            <tr t-if="ligne['type'] == 'ligne'" style="page-break-inside:avoid;">
+                                <td t-attf-style="{{td}} font-weight:700; white-space:pre-line;" t-esc="ligne['nom']"/>
+                                <td t-attf-style="{{td}} text-align:center; white-space:nowrap;" t-esc="ligne['qte']"/>
+                                <td t-attf-style="{{td}} text-align:center; white-space:nowrap;" t-esc="ligne['pu_texte']"/>
+                                <td t-attf-style="{{td}} text-align:right; white-space:nowrap;" t-esc="ligne['montant']"/>
+                            </tr>
+                            <tr t-else="" style="page-break-inside:avoid;">
+                                <td t-attf-style="{{td}} background-color:#e2e5ee; white-space:pre-line; {{'font-weight:700;' if ligne['type'] == 'line_section' else ''}}" t-esc="ligne['nom']"/>
+                                <td t-foreach="range(3)" t-as="vide" t-attf-style="{{td}} background-color:#e2e5ee;"/>
+                            </tr>
+                        </t>
+                        <tr t-if="v['chantier']" style="page-break-inside:avoid;">
+                            <td t-attf-style="{{td}} background-color:#e2e5ee;">(<t t-esc="v['chantier']"/>)</td>
+                            <td t-foreach="range(3)" t-as="vide" t-attf-style="{{td}} background-color:#e2e5ee;"/>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Totaux, montant en lettres et signature -->
+                <div style="page-break-inside:avoid;">
+                    <table style="width:40%; margin:9px 0 0 60%; border-collapse:collapse; font-weight:700;">
+                        <t t-set="tt" t-value="'border:1px solid #0d2350; padding:5px 18px; white-space:nowrap;'"/>
+                        <tr>
+                            <td t-attf-style="{{tt}} background-color:#e4e4e4; width:53%;">TOTAL HT</td>
+                            <td t-attf-style="{{tt}} text-align:right;" t-esc="v['total_ht']"/>
+                        </tr>
+                        <tr>
+                            <td t-attf-style="{{tt}} background-color:#e4e4e4;">TOTAL TVA</td>
+                            <td t-attf-style="{{tt}} text-align:right;" t-esc="v['total_tva']"/>
+                        </tr>
+                        <tr style="font-size:20px;">
+                            <td t-attf-style="{{tt}} background-color:#0d2350; color:#fff;">TOTAL TTC</td>
+                            <td t-attf-style="{{tt}} background-color:#0d2350; color:#fff; border-left-color:#fff; text-align:right;" t-esc="v['total_ttc']"/>
+                        </tr>
+                    </table>
+                    <table class="table-borderless" style="width:100%; margin-top:14px;">
+                        <tr>
+                            <td style="width:56%; vertical-align:top;">
+                                <div style="font-style:italic; border-bottom:2px solid #0d2350; padding-bottom:16px;">
+                                    Arrêtée la présente <t t-esc="v['document']"/> à la somme de :
+                                    <div style="font-weight:700; font-size:20px; color:#0d2350; margin-top:8px;" t-esc="v['lettres']"/>
+                                </div>
+                            </td>
+                            <!-- Espace laissé vide pour le cachet et la signature -->
+                            <td style="vertical-align:top; height:135px; text-align:right; padding:16px 18px 0 0; font-weight:700;">Le Gérant</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer" style="font-family:'Open_Sans','Open Sans',Arial,sans-serif; font-size:14px; line-height:1.35; color:#14181f;">
+            <div style="border-top:3px solid #0d2350; border-bottom:3px solid #0d2350; padding:10px 0;">
+                <table class="table-borderless" style="width:100%;">
+                    <tr>
+                        <td style="width:40px; vertical-align:middle; padding-left:6px;"><svg width="28" height="28" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M12 1a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg></td>
+                        <td style="vertical-align:middle; white-space:pre-line;">Siège Social : <t t-esc="siege"/></td>
+                        <td style="width:52px; vertical-align:middle; border-left:1px solid #0d2350; padding-left:14px;"><svg width="28" height="28" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></td>
+                        <td style="width:24%; vertical-align:middle; white-space:pre-line;">Tél. : <t t-esc="(societe.phone or '').replace(' / ', '\n')"/></td>
+                        <td style="width:52px; vertical-align:middle; border-left:1px solid #0d2350; padding-left:14px;"><svg width="28" height="28" viewBox="0 0 24 24"><path fill="#0d2350" fill-rule="evenodd" d="M1 5h22L12 13.5zM1 7.5V20h22V7.5L12 16z"/></svg></td>
+                        <td style="width:24%; vertical-align:middle;">Email :<br/><t t-esc="societe.email"/></td>
+                    </tr>
+                </table>
+            </div>
+            <t t-set="mentions" t-value="societe._beton_facture_mentions()"/>
+            <div t-if="mentions" style="text-align:center; font-size:13px; padding-top:4px; white-space:pre-wrap;" t-esc="mentions"/>
+        </div>
+    </template>
+
+    <!-- Facture client et avoir -->
+    <template id="report_facture_document">
+        <t t-call="beton_base.facture_modele">
+            <t t-set="doc" t-value="o"/>
+            <t t-set="v" t-value="o._beton_facture_valeurs()"/>
+        </t>
+    </template>
+
+    <template id="report_invoice_modele_beton" inherit_id="account.report_invoice">
+        <xpath expr="//t[@t-foreach='docs']" position="before">
+            <!-- L'en-tête du modèle est dans la page : pas de marge réservée -->
+            <t t-if="docs and all(d._get_name_invoice_report() == 'beton_base.report_facture_document' for d in docs)">
+                <t t-set="data_report_margin_top" t-value="5"/>
+                <t t-set="data_report_header_spacing" t-value="0"/>
+            </t>
+        </xpath>
+        <xpath expr="//t[@t-foreach='docs']" position="inside">
+            <t t-if="o._get_name_invoice_report() == 'beton_base.report_facture_document'"
+               t-call="beton_base.report_facture_document" t-lang="lang"/>
+        </xpath>
+    </template>
+
+    <!-- Facture proforma -->
+    <template id="report_proforma_modele_beton" inherit_id="sale.report_saleorder_pro_forma">
+        <xpath expr="//t[@t-foreach='docs']" position="before">
+            <t t-set="data_report_margin_top" t-value="5"/>
+            <t t-set="data_report_header_spacing" t-value="0"/>
+        </xpath>
+        <xpath expr="//t[@t-call='sale.report_saleorder_document']" position="replace">
+            <t t-call="beton_base.facture_modele" t-lang="doc.partner_id.lang">
+                <t t-set="v" t-value="doc._beton_facture_valeurs()"/>
+            </t>
+        </xpath>
+    </template>
+
+    <!-- Visible par tous les utilisateurs des ventes : l'option « Factures pro forma »
+         d'Odoo la réservait à un groupe que personne n'avait -->
+    <record id="sale.action_report_pro_forma_invoice" model="ir.actions.report">
+        <field name="groups_id" eval="[(5,)]"/>
+        <field name="print_report_name">'Facture proforma - %s' % (object.name)</field>
+    </record>
+</odoo>

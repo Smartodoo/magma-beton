@@ -1,6 +1,6 @@
 {
     'name': 'Gestion Centrale à Béton',
-    'version': '17.0.1.0.6',
+    'version': '17.0.1.0.7',
     'category': 'Manufacturing',
     'summary': 'Gestion complète d\'une centrale à béton',
     'description': """
@@ -86,6 +86,7 @@
         'report/bon_sortie_report.xml',
         'report/sale_order_report.xml',
         'report/bon_versement_report.xml',
+        'report/facture_modele_report.xml',
         'report/purchase_order_report.xml',
         'report/account_move_report.xml',
         'report/fiche_client_report.xml',

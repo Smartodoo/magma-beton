@@ -18,6 +18,14 @@
                         </group>
                     </group>
                 </page>
+                <page string="Modèle de facture" name="modele_facture">
+                    <group>
+                        <field name="beton_facture_nom" placeholder="Vide : nom de la société"/>
+                        <field name="beton_facture_activite"/>
+                        <field name="beton_facture_siege" placeholder="Vide : adresse de la société"/>
+                        <field name="beton_facture_mentions"/>
+                    </group>
+                </page>
             </xpath>
         </field>
     </record>

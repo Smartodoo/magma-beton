@@ -33,3 +33,4 @@ from . import stock_orderpoint
 from . import alerte_reappro
 from . import dashboard
 from . import auto_validate
+from . import facture_modele

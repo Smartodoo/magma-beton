@@ -6,7 +6,7 @@ MSG_VALIDATION = "La validation d'une demande d'achat est réservée à l'achete
 MSG_VALIDEE = "Cette demande est déjà validée : seul l'acheteur peut la modifier."
 
 MSG_CREATION = "Votre profil permet de créer un bon d'achat, pas de le modifier ensuite."
-MSG_FOURNISSEUR = "Vous n'êtes pas autorisé à valider les achats de ce fournisseur : %s"
+MSG_FOURNISSEUR = "Vous n'êtes pas autorisé à gérer les achats de ce fournisseur : %s"
 
 
 class PurchaseOrder(models.Model):
@@ -56,8 +56,8 @@ class PurchaseOrder(models.Model):
             self._beton_check_fournisseur()
         res = super().write(vals)
         if 'partner_id' in vals:
-            # Un achat validé ne passe pas ensuite à un fournisseur non autorisé
-            self.filtered(lambda o: o.state in VALIDES)._beton_check_fournisseur()
+            # Un achat ne passe pas à un fournisseur non autorisé
+            self._beton_check_fournisseur()
         return res
 
     def button_confirm(self):

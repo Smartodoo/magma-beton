@@ -1,6 +1,6 @@
 {
     'name': 'Profils Centrale à Béton',
-    'version': '17.0.1.9.0',
+    'version': '17.0.1.10.0',
     'category': 'Administration',
     'summary': 'Profils Commerciale, Acheteur, Centraliste et Caissier avec accès limités',
     'license': 'LGPL-3',

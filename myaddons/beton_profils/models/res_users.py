@@ -1,4 +1,4 @@
-from odoo import fields, models, tools
+from odoo import api, fields, models, tools
 
 PROFILS = ('commerciale', 'acheteur', 'centraliste', 'caissier')
 
@@ -10,8 +10,22 @@ class ResUsers(models.Model):
         'res.partner', 'beton_user_fournisseur_valide_rel', 'user_id', 'partner_id',
         string="Fournisseurs dont il peut valider les achats",
         domain="[('type_partenaire_beton', '=', 'fournisseur')]",
-        help="Vide : aucune restriction. Sinon, l'utilisateur peut valider uniquement "
+        help="Vide : aucune restriction. Sinon, l'utilisateur voit et valide uniquement "
              "les bons d'achat de ces fournisseurs.")
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        users = super().create(vals_list)
+        if any('beton_fournisseur_valide_ids' in vals for vals in vals_list):
+            self.env.registry.clear_cache()
+        return users
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'beton_fournisseur_valide_ids' in vals:
+            # Les règles d'accès aux achats, qui en dépendent, sont en cache
+            self.env.registry.clear_cache()
+        return res
 
     @tools.ormcache('self.id')
     def _beton_profils(self):

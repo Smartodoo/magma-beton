@@ -426,33 +426,49 @@ class TestProfils(TransactionCase):
         self.users['acheteur'].beton_fournisseur_valide_ids = autorise
         return autorise
 
-    def test_acheteur_valide_uniquement_ses_fournisseurs(self):
-        autorise = self._limite_acheteur()
+    def test_acheteur_voit_et_valide_uniquement_ses_fournisseurs(self):
         autre = self.as_('acheteur', self._po(self.env['purchase.order']))
         ok = self.as_('acheteur', self._po(self.env['purchase.order']))
+        ids = [autre.id, ok.id]
+        achats, lignes = (self.model('acheteur', m) for m in ('purchase.order', 'purchase.order.line'))
+        # Sans liste : tout est visible (la règle est relue dès que la liste change)
+        self.assertEqual(achats.search_count([('id', 'in', ids)]), 2)
+        autorise = self._limite_acheteur()
         ok.sudo().partner_id = autorise
-        self.assertFalse(autre.beton_peut_valider)
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.assertEqual(achats.search([('id', 'in', ids)]), ok)
+        self.assertEqual(lignes.search([('order_id', 'in', ids)]).order_id, ok)
+        rapport = self.model('acheteur', 'purchase.report').search([('order_id', 'in', ids)])
+        self.assertEqual(rapport.order_id, ok)
         self.assertTrue(ok.beton_peut_valider)
-        for call in (autre.button_confirm, autre.button_approve, (autre | ok).button_confirm,
-                     lambda: autre.write({'state': 'purchase'})):
+        for call in (lambda: autre.read(['name']), lambda: autre.order_line.read(['price_unit']),
+                     lambda: autre.write({'notes': 'x'}), autre.button_confirm, autre.button_approve,
+                     autre.button_cancel, (autre | ok).button_confirm,
+                     lambda: autre.write({'state': 'purchase'}),
+                     lambda: ok.write({'partner_id': self.fournisseur.id})):
             with self.assertRaises(UserError):
                 call()
-        self.assertEqual((autre.state, ok.state), ('draft', 'draft'))
+        self.assertEqual((autre.sudo().state, ok.state), ('draft', 'draft'))
+        ok.order_line.write({'product_qty': 7})
         ok.button_confirm()
         self.assertEqual(ok.state, 'purchase')
-        # Un achat validé ne peut pas passer ensuite à un autre fournisseur
         with self.assertRaises(UserError):
             ok.write({'partner_id': self.fournisseur.id})
-        # Il corrige toujours les autres demandes ; l'administrateur les valide
-        autre.order_line.write({'product_qty': 7})
+        # Les autres comptes ne sont pas concernés ; l'administrateur valide le reste
+        for name in ('commerciale', 'caissier'):
+            self.assertEqual(self.model(name, 'purchase.order').search_count([('id', 'in', ids)]), 2)
         autre.with_user(self.env.ref('base.user_admin')).button_confirm()
-        self.assertEqual(autre.state, 'purchase')
+        self.assertEqual(autre.sudo().state, 'purchase')
+        self.users['acheteur'].beton_fournisseur_valide_ids = False
+        self.assertEqual(achats.search_count([('id', 'in', ids)]), 2)
 
     def test_acheteur_valide_un_contact_du_fournisseur(self):
         contact = self.env['res.partner'].create(
             {'name': 'Dépôt', 'parent_id': self._limite_acheteur().id})
         order = self._po(self.env['purchase.order'])
         order.partner_id = contact
+        self.assertTrue(self.model('acheteur', 'purchase.order').search([('id', '=', order.id)]))
         self.as_('acheteur', order).button_confirm()
         self.assertEqual(order.state, 'purchase')
 
